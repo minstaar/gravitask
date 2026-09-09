@@ -28,6 +28,7 @@ const TASK_KEY = 'reminder-widget:tasks:v1';
 const SEED_KEY = 'reminder-widget:seeded';
 const ZOOM_KEY = 'reminder-widget:zoom:v1';
 const PER_PAGE_KEY = 'reminder-widget:perPage:v1';
+const PANEL_HEIGHT_KEY = 'reminder-widget:panelHeight:v1';
 
 /**
  * 저장된 주제가 아직 없을 때 쓰는 목록.
@@ -315,6 +316,9 @@ export async function init(): Promise<void> {
   await drainCompleted();
   await pruneArchive(new Set(store.tasks.map((t) => t.id)));
 
+  const savedHeight = await readJson<number>(PANEL_HEIGHT_KEY);
+  if (typeof savedHeight === 'number' && savedHeight > 0) view.panelHeight = savedHeight;
+
   const savedZoom = await readJson<number>(ZOOM_KEY);
   if (savedZoom && ZOOM_STEPS.includes(savedZoom)) view.zoom = savedZoom;
   else setZoom(pickZoomForScreen());
@@ -371,7 +375,45 @@ export const ZOOM_STEPS: number[] = [0.75, 0.85, 1, 1.15, 1.3, 1.5];
  * 둘 다 "얼마나 보일까"라는 한 가지 질문에 대한 답이고, 데이터가 아니라 이
  * 컴퓨터에서 보는 방식이라 같은 자리에 있는 게 맞습니다.
  */
-export const view = $state({ zoom: 1, perPage: theme.layout.topicsPerPage });
+export const view = $state({
+  zoom: 1,
+  perPage: theme.layout.topicsPerPage,
+  /**
+   * 손으로 정한 위젯 높이. null이면 화면 비율을 따릅니다.
+   *
+   * **화면 픽셀**로 둡니다. CSS 픽셀로 두면 배율을 바꿀 때마다 창이 들썩입니다 —
+   * 배율은 '얼마나 크게'를 정하는 값이지 '얼마나 큰 자리를 차지할지'를 정하는
+   * 값이 아닙니다. 자동값(화면의 55%)이 이미 그 규칙이라 같은 자리에 맞춥니다.
+   */
+  panelHeight: null as number | null,
+});
+
+/**
+ * 위젯 높이를 정합니다. 화면 픽셀, null이면 자동.
+ *
+ * 상한은 화면의 80%입니다. 바탕화면 위젯이 화면을 다 덮으면 그건 위젯이
+ * 아닙니다. 하한은 따로 두지 않습니다 — 레이아웃이 이미 구역마다 최소치를
+ * 떼어 두므로, 아무리 낮춰도 각 구역에 한 장은 남고 그 아래로는 안 줄어듭니다.
+ */
+export function setPanelHeight(next: number | null): void {
+  if (next === null) {
+    view.panelHeight = null;
+    keep(removeJson(PANEL_HEIGHT_KEY), '위젯 높이');
+    return;
+  }
+  // 창이 숨어 있으면 availHeight가 0으로 옵니다. 그걸 그대로 쓰면 상한이
+  // 0이 되어 어떤 값을 넣어도 최소치로 눌립니다.
+  const screen =
+    (typeof window === 'undefined'
+      ? 0
+      : window.screen?.availHeight || window.innerHeight) || 1080;
+  const clamped = Math.round(
+    Math.max(theme.layout.minColumnHeight, Math.min(screen * theme.layout.maxHeightCap, next))
+  );
+  view.panelHeight = clamped;
+  // 끄는 동안 매 프레임 디스크를 기다리면 손이 끊겨 따라옵니다.
+  keep(writeJson(PANEL_HEIGHT_KEY, clamped), '위젯 높이');
+}
 
 export function setPerPage(n: number): void {
   const clamped = Math.max(1, Math.min(maxTopicsPerPage(), Math.round(n)));

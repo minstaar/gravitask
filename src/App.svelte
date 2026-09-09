@@ -23,6 +23,7 @@
     startCalendarPolling,
     syncCalendars,
     markSeeded,
+    setPanelHeight,
     setPerPage,
     setZoom,
     startClock,
@@ -326,8 +327,19 @@
     return () => observer.disconnect();
   });
 
+  /**
+   * 위젯이 화면에서 차지할 높이. 손으로 정했으면 그 값, 아니면 화면 비율.
+   *
+   * 화면 픽셀입니다. 아래에서 배율로 나눠 CSS 픽셀 예산으로 바꿉니다 — 그래서
+   * 배율을 바꿔도 위젯이 차지하는 자리는 그대로이고, 그 안에 카드가 더/덜
+   * 들어갑니다. 배율은 '얼마나 크게', 이 값은 '얼마나 큰 자리'입니다.
+   */
+  const panelScreenHeight = $derived(
+    view.panelHeight ?? screenHeight * theme.layout.maxHeightFraction
+  );
+
   const columnBudget = $derived(
-    Math.round((screenHeight * theme.layout.maxHeightFraction) / (view.zoom || 1)) - chromeHeight
+    Math.round(panelScreenHeight / (view.zoom || 1)) - chromeHeight
   );
 
   /**
@@ -381,6 +393,50 @@
    * 주제가 몇 개든 이 상한을 넘지 않으므로, 설정을 열었을 때 창이 얼마나
    * 커질지 예측 가능합니다. 넘치는 만큼은 영역 안에서 끌어 봅니다.
    */
+  /**
+   * 아래 가장자리를 끌어 높이를 정합니다.
+   *
+   * 창 크기를 OS에 맡기지 않습니다. 손잡이는 예산 하나만 바꾸고 창은 지금처럼
+   * fitWindow가 내용에 맞춰 정합니다 — 그래야 OS와 우리가 창 크기를 두고
+   * 다투지 않습니다. 그 다툼이 `ZOOM_STEPS` 주석이 경고하던 바로 그 문제입니다.
+   *
+   * clientY는 뷰포트 좌표라 배율의 영향을 받지 않습니다. 저장하는 값도 화면
+   * 픽셀이므로 여기서는 배율로 나누지 않습니다.
+   */
+  let dragging = $state(false);
+
+  function grabHeight(e: PointerEvent) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget as HTMLElement;
+    const startY = e.clientY;
+    const startH = panelScreenHeight;
+    dragging = true;
+    // 포인터 캡처는 있으면 좋고 없어도 됩니다. 여기서 던지면 끌기가 통째로
+    // 죽으므로 삼킵니다.
+    try {
+      handle.setPointerCapture(e.pointerId);
+    } catch {
+      /* 캡처 없이도 끌립니다 */
+    }
+
+    const move = (ev: PointerEvent) => setPanelHeight(startH + (ev.clientY - startY));
+    const done = () => {
+      dragging = false;
+      try {
+        handle.releasePointerCapture(e.pointerId);
+      } catch {
+        /* 잡은 적이 없으면 놓을 것도 없습니다 */
+      }
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', done);
+      handle.removeEventListener('pointercancel', done);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', done);
+    handle.addEventListener('pointercancel', done);
+  }
+
   const settingsBudget = $derived(Math.round((screenHeight * 0.3) / (view.zoom || 1)));
 
   /** 팝오버 아래 숨 쉴 자리. 창 모서리에 딱 붙으면 잘린 것처럼 보입니다 */
@@ -971,6 +1027,24 @@
 
     <!-- 열린 팝오버가 창 밖으로 잘리지 않도록 잡아 두는 자리 -->
     <div class="reserve" bind:this={spacer} style:height="{reserve}px" aria-hidden="true"></div>
+
+    <!--
+      아래 가장자리 손잡이. 창에 테두리가 없으니 직접 답니다.
+      평소에는 보이지 않다가 손이 올라오면 나타납니다 — 늘 보이면 위젯이
+      아니라 창처럼 보이고, 이 위젯은 바탕화면의 일부처럼 있어야 합니다.
+    -->
+    <div
+      class="grip"
+      class:on={dragging}
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="위젯 높이 조절"
+      title="끌어서 높이 조절 · 두 번 누르면 자동"
+      onpointerdown={grabHeight}
+      ondblclick={() => setPanelHeight(null)}
+    >
+      <span class="bar"></span>
+    </div>
   </div>
 </main>
 
@@ -1052,6 +1126,37 @@
   .reserve {
     flex: none;
     margin-top: -14px;
+  }
+
+  /* 패널의 flex gap이 손잡이 위에도 붙으므로 되돌립니다. 손잡이는 바닥에
+     붙어 있어야 '가장자리'로 읽힙니다. */
+  .grip {
+    flex: none;
+    margin-top: -14px;
+    height: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: ns-resize;
+    touch-action: none;
+  }
+
+  .bar {
+    width: 44px;
+    height: 3px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.22);
+    opacity: 0;
+    transition: opacity 140ms ease;
+  }
+
+  .grip:hover .bar,
+  .grip.on .bar {
+    opacity: 1;
+  }
+
+  .grip.on .bar {
+    background: rgba(255, 255, 255, 0.4);
   }
 
   /**

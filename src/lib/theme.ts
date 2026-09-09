@@ -62,6 +62,8 @@ export interface Theme {
      * 있습니다. 그래서 이 값을 줄여도 정보를 잃지는 않습니다.
      */
     maxHeightFraction: number;
+    /** 손으로 끌어 올릴 수 있는 상한. 화면 높이에 대한 비율 */
+    maxHeightCap: number;
     /** 화면이 아무리 작아도 기둥이 이보다 짧아지지는 않습니다 */
     minColumnHeight: number;
     /**
