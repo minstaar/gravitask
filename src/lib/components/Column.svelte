@@ -1,9 +1,26 @@
+<script lang="ts" module>
+  /**
+   * 한 화면의 주제 수가 바뀔 때 폭이 따라가는 시간.
+   *
+   * 오른쪽 손잡이를 끌면 폭이 레인 하나씩 바뀝니다. 그대로 두면 한 칸마다
+   * 뚝 끊겨 붙어서 끄는 손과 따로 놉니다. 레인 폭·내용 폭을 이 시간 동안
+   * 미끄러뜨리고 새로 들어오는 레인은 같은 시간에 서서히 나타나게 합니다.
+   * App이 창을 이만큼 붙잡아 두므로 값은 여기 한 곳에 둡니다.
+   */
+  export const WIDTH_MS = 200;
+  // 곡선은 빠르게 출발해 천천히 멈춥니다. 끄는 동안 한 칸씩 연달아 바뀌면
+  // 전환이 매번 새로 시작되는데, 느리게 출발하는 ease는 그때마다 멈칫해서
+  // 버벅이는 것처럼 보입니다.
+</script>
+
 <script lang="ts">
   import { theme } from '../theme';
   import { computeAxis, laneMetrics } from '../layout';
   import type { Category, Task } from '../types';
   import { hoursUntil, type Zone } from '../urgency';
   import TaskCard from './TaskCard.svelte';
+  import { fade } from 'svelte/transition';
+  import { untrack } from 'svelte';
 
   let {
     tasks,
@@ -45,7 +62,7 @@
    * 레인 수를 붙드는 수밖에 없습니다.
    *
    * 대신 안 보이는 주제의 급한 일까지 같이 숨으면 위젯이 본업을 잃습니다.
-   * 그래서 페이지 표시에 점을 찍어, 저쪽에 오늘 마감이나 밀린 일이 있다는
+   * 그래서 페이지 표시에 점을 찍어, 저쪽에 24시간 안에 마감되는 일이 있다는
    * 사실만은 넘겨보지 않아도 알 수 있게 합니다.
    */
   const pages = $derived.by(() => {
@@ -59,20 +76,62 @@
   const page = $derived(Math.min(pageWanted, pages.length - 1));
   const visible = $derived(pages[page] ?? []);
 
-  /** 그 페이지에 오늘 마감이거나 이미 지난 일이 있는가 */
+  /**
+   * 그 페이지에 24시간 안에 마감되는 일이 있는가.
+   *
+   * 이미 지난 일은 세지 않습니다. 예전에는 셌는데, 몇 주 전에 놓친 일 하나가
+   * 그 페이지에 점을 영영 켜 두었습니다. 늘 켜진 불은 아무것도 알리지 못합니다.
+   * 지난 일은 그 페이지를 열면 마감선 아래에서 보이고, 점은 '지금 넘겨 봐야
+   * 할 이유'만 맡습니다.
+   */
   const urgentPages = $derived(
     pages.map((group) => {
       const ids = new Set(group.map((c) => c.id));
-      return tasks.some(
-        (t) =>
-          t.completedAt === null &&
-          ids.has(t.categoryId) &&
-          hoursUntil(t.due, now) <= L.runwayHours
-      );
+      return tasks.some((t) => {
+        if (t.completedAt !== null || !ids.has(t.categoryId)) return false;
+        const h = hoursUntil(t.due, now);
+        return h >= 0 && h <= L.runwayHours;
+      });
     })
   );
 
   const axis = $derived(computeAxis(tasks, visible, now, { reducedMotion, budget }));
+
+  /**
+   * 주제 수가 막 바뀌었는가. 그동안은 위젯 상자 밖을 잘라 냅니다.
+   *
+   * 새 레인은 기존 레인들 바로 뒤에 놓이고, 기존 레인들은 그 200ms 동안
+   * 좁아집니다. 그래서 새 레인이 오른쪽에서 끌려 들어오는데, 상자는 아직
+   * 덜 넓어져서 그대로 두면 상자 바깥 바탕화면 위로 카드가 보입니다.
+   * 바깥을 자르면 같은 움직임이 상자 가장자리에서 나오는 것으로 보입니다.
+   *
+   * 전환 동안에만 자릅니다. 평소에도 자르면 가장자리 카드의 그림자나
+   * 펼친 카드가 함께 잘립니다.
+   */
+  let resizing = $state(false);
+  let lastCount: number | null = null;
+
+  $effect.pre(() => {
+    const n = visible.length;
+    return untrack(() => {
+      const changed = lastCount !== null && lastCount !== n;
+      lastCount = n;
+      if (!changed || reducedMotion) return;
+      resizing = true;
+      const timer = setTimeout(() => (resizing = false), WIDTH_MS + 40);
+      return () => clearTimeout(timer);
+    });
+  });
+
+  /**
+   * 새로 들어오는 주제 이름의 나타남.
+   *
+   * 레인 자체에는 걸지 않습니다. 레인에는 잘린 구역·카드 그림자·숨 쉬는
+   * 빛 층이 들어 있어서, 통째로 투명도를 바꾸면 매 프레임 레인 전체를 따로
+   * 그려 합쳐야 하고 그게 바탕화면 위젯에서 버벅임으로 보였습니다. 레인은
+   * 상자 가장자리가 잘라 주므로 서서히 나타날 필요가 없습니다.
+   */
+  const laneIn = $derived({ duration: reducedMotion ? 0 : WIDTH_MS });
 
 
   /**
@@ -321,6 +380,7 @@
 -->
 <section
   class="widget"
+  class:resizing
   style:--surface={theme.surface.background}
   style:--surface-border={theme.surface.border}
   style:--text={theme.surface.text}
@@ -336,6 +396,8 @@
   style:--lane-w="{laneW}px"
   style:--lane-gap="{L.laneGap}px"
   style:--content-w="{width}px"
+  style:--width-ms="{reducedMotion ? 0 : WIDTH_MS}ms"
+  style:--width-ease="cubic-bezier(0.2, 0.8, 0.2, 1)"
 >
   <!--
     쪽 번호를 직접 누릅니다. 화살표로 한 칸씩 넘기게 하면 3쪽으로 가는 데 두 번
@@ -360,7 +422,7 @@
 
   <header style:padding-left="{L.gutter}px">
     {#each axis.lanes as lane (lane.category.id)}
-      <span class="lane-name">
+      <span class="lane-name" in:fade={laneIn}>
         {lane.category.name}
         {#if lane.upcoming > 0}<em title="남은 할 일">{lane.upcoming}</em>{/if}
       </span>
@@ -484,14 +546,21 @@
     width: max-content;
   }
 
+  /* 패딩 상자 가장자리에서 자릅니다. 세로는 그대로 둡니다. */
+  .widget.resizing {
+    overflow-x: clip;
+  }
+
   header {
     display: flex;
     gap: var(--lane-gap);
     margin-bottom: 10px;
     width: var(--content-w);
+    transition: width var(--width-ms) var(--width-ease);
   }
 
   .pager {
+    transition: width var(--width-ms) var(--width-ease);
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -528,7 +597,7 @@
   }
 
   /**
-   * 안 보이는 쪽에 오늘 마감이나 밀린 일이 있으면 번호 위에 불이 들어옵니다.
+   * 안 보이는 쪽에 24시간 안에 마감되는 일이 있으면 번호 위에 불이 들어옵니다.
    *
    * 이게 없으면 페이지를 나눈 대가로 위젯이 본업을 잃습니다 — 흘끗 보고 아는
    * 물건인데 절반이 숨어 버리니까요. 무엇이 급한지까지는 말하지 않습니다.
@@ -550,6 +619,7 @@
      색 체계가 둘이 되면 서로 부조화하고 신호가 흐려집니다. */
   .lane-name {
     width: var(--lane-w);
+    transition: width var(--width-ms) var(--width-ease);
     flex: none;
     font-size: var(--fs-meta);
     font-weight: 650;
@@ -571,7 +641,9 @@
   .column {
     position: relative;
     width: var(--content-w);
-    transition: height 0.25s ease;
+    transition:
+      height 0.25s ease,
+      width var(--width-ms) var(--width-ease);
   }
 
   .lanes {
@@ -585,6 +657,7 @@
   .lane {
     position: relative;
     width: var(--lane-w);
+    transition: width var(--width-ms) var(--width-ease);
     flex: none;
   }
 

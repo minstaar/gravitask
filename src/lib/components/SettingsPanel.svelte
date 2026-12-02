@@ -14,15 +14,12 @@
   let {
     categories,
     tasks,
-    perPage,
-    maxPerPage,
     zoom,
     zoomSteps,
     onAdd,
     onRename,
     onMove,
     onRemove,
-    onPerPage,
     onZoom,
     settings,
     onSettings,
@@ -36,17 +33,12 @@
   }: {
     categories: Category[];
     tasks: Task[];
-    /** 한 번에 보여줄 주제 수 */
-    perPage: number;
-    /** 폭 상한에 걸려 더는 늘릴 수 없는 지점 */
-    maxPerPage: number;
     zoom: number;
     zoomSteps: number[];
     onAdd: () => void;
     onRename: (id: string, name: string) => void;
     onMove: (id: string, delta: number) => void;
     onRemove: (id: string) => void;
-    onPerPage: (n: number) => void;
     /** delta는 -1(축소) 또는 +1(확대) */
     onZoom: (delta: number) => void;
     settings: Settings;
@@ -390,28 +382,6 @@
           aria-label="확대"
           disabled={zoom >= zoomSteps[zoomSteps.length - 1]}
           onclick={() => onZoom(1)}>＋</button
-        >
-      </div>
-
-      <!--
-        주제가 늘 때마다 위젯이 옆으로 자라면 안 되므로, 한 번에 보여줄 수를 정하고
-        나머지는 페이지를 넘겨 봅니다. 상한은 폭 예산이 정합니다 — 그보다 더 넣으면
-        제목이 거의 남지 않습니다.
-      -->
-      <div class="row">
-        <span class="label">한 화면에 표시할 주제 수</span>
-        <button
-          class="nudge"
-          aria-label="적게 보기"
-          disabled={perPage <= 1}
-          onclick={() => onPerPage(perPage - 1)}>−</button
-        >
-        <span class="count">{perPage}개</span>
-        <button
-          class="nudge"
-          aria-label="많이 보기"
-          disabled={perPage >= maxPerPage}
-          onclick={() => onPerPage(perPage + 1)}>＋</button
         >
       </div>
 

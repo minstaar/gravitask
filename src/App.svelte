@@ -1,7 +1,7 @@
 ﻿<script lang="ts">
   import { untrack } from 'svelte';
   import SettingsPanel from './lib/components/SettingsPanel.svelte';
-  import Column from './lib/components/Column.svelte';
+  import Column, { WIDTH_MS } from './lib/components/Column.svelte';
   import QuickAdd from './lib/components/QuickAdd.svelte';
   import CardMenu from './lib/components/CardMenu.svelte';
   import {
@@ -37,7 +37,7 @@
   } from './lib/store.svelte';
   import { isMac, MOD_LABEL } from './lib/platform';
   import { MS_HOUR } from './lib/urgency';
-  import { maxTopicsPerPage } from './lib/layout';
+  import { laneMetrics, maxTopicsPerPage } from './lib/layout';
   import { DEFAULTS, loadSettings, saveSettings, type Settings } from './lib/settings';
   import { runNotifications } from './lib/notify';
   import { installUpdate, onUpdateAvailable } from './lib/system';
@@ -410,7 +410,20 @@
     e.preventDefault();
     const handle = e.currentTarget as HTMLElement;
     const startY = e.clientY;
-    const startH = panelScreenHeight;
+    /**
+     * 지금 눈에 보이는 높이에서 출발합니다.
+     *
+     * 예산은 상한이라, 할 일이 적으면 위젯은 예산보다 한참 짧습니다. 예산에서
+     * 출발하면 위로 끄는 동안 상한만 내려가고 화면은 그대로입니다 — 상한이
+     * 내용 높이까지 내려와야 비로소 줄기 시작해서, 손잡이가 고장 난 것처럼
+     * 느껴졌습니다. 기둥의 실제 높이는 배율이 걸린 값이라 chrome에만 배율을
+     * 곱하면 같은 화면 픽셀 단위가 됩니다.
+     */
+    const col = panel?.querySelector('.column');
+    const shown = col
+      ? col.getBoundingClientRect().height + chromeHeight * (view.zoom || 1)
+      : panelScreenHeight;
+    const startH = Math.min(panelScreenHeight, Math.round(shown));
     dragging = true;
     // 포인터 캡처는 있으면 좋고 없어도 됩니다. 여기서 던지면 끌기가 통째로
     // 죽으므로 삼킵니다.
@@ -435,6 +448,93 @@
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', done);
     handle.addEventListener('pointercancel', done);
+  }
+
+  /**
+   * 오른쪽 가장자리를 끌어 한 화면에 보이는 주제 수를 정합니다.
+   *
+   * 폭을 픽셀로 받지 않고 주제 수로 끊습니다. 레인 하나가 주제 하나라, 그
+   * 사이의 폭은 레인을 쪼그라뜨려 제목만 자를 뿐 아무것도 더 보여 주지
+   * 않습니다. 끄는 동안 가장 가까운 주제 수로 붙고, 저장 값은 예전 설정과
+   * 같은 perPage라 옮길 데이터가 없습니다.
+   *
+   * 오른쪽만 둡니다. 왼쪽으로 넓히려면 창을 넓히는 동시에 옮겨야 하는데, 두
+   * 호출 사이 한 프레임 위젯이 튀고 바탕화면에 붙은 창이라 좌표 기준도
+   * 다릅니다. 대신 화면 오른쪽 끝을 넘지 않게 막습니다.
+   */
+  let widening = $state(false);
+
+  function lanesForWidth(target: number): number {
+    const z = view.zoom || 1;
+    let most = Math.min(maxTopicsPerPage(), Math.max(1, sorted.length));
+    // 화면 밖으로 나가지 않게. 창 위치를 모르면(브라우저 등) 막지 않습니다.
+    const left = window.screenX;
+    const screenLeft = (window.screen as Screen & { availLeft?: number }).availLeft ?? 0;
+    const edge = screenLeft + (window.screen?.availWidth ?? 0);
+    if (Number.isFinite(left) && edge > left) {
+      while (most > 1 && laneMetrics(most).width * z + PAD * 2 > edge - left) most--;
+    }
+    let best = 1;
+    for (let n = 1; n <= most; n++) {
+      const d = Math.abs(laneMetrics(n).width * z - target);
+      if (d < Math.abs(laneMetrics(best).width * z - target)) best = n;
+    }
+    return best;
+  }
+
+  function grabWidth(e: PointerEvent) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget as HTMLElement;
+    const startX = e.clientX;
+    const startW = laneMetrics(shownLanes).width * (view.zoom || 1);
+    widening = true;
+    try {
+      handle.setPointerCapture(e.pointerId);
+    } catch {
+      /* 캡처 없이도 끌립니다 */
+    }
+
+    const move = (ev: PointerEvent) => {
+      const n = lanesForWidth(startW + (ev.clientX - startX));
+      if (n !== shownLanes) setPerPage(n);
+    };
+    const done = () => {
+      widening = false;
+      try {
+        handle.releasePointerCapture(e.pointerId);
+      } catch {
+        /* 잡은 적이 없으면 놓을 것도 없습니다 */
+      }
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', done);
+      handle.removeEventListener('pointercancel', done);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', done);
+    handle.addEventListener('pointercancel', done);
+  }
+
+  /** 설정 칸을 뺐으므로 키보드로도 같은 일을 할 수 있어야 합니다 */
+  function nudgeWidth(e: KeyboardEvent) {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const z = view.zoom || 1;
+    const n = lanesForWidth(laneMetrics(Math.max(1, shownLanes + step)).width * z);
+    if (n !== shownLanes) setPerPage(n);
+  }
+
+  /** 위·아래 화살표로 높이를 바꿉니다. 한 번에 화면 픽셀 40 */
+  function nudgeHeight(e: KeyboardEvent) {
+    const step = e.key === 'ArrowDown' ? 40 : e.key === 'ArrowUp' ? -40 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const col = panel?.querySelector('.column');
+    const shown = col
+      ? col.getBoundingClientRect().height + chromeHeight * (view.zoom || 1)
+      : panelScreenHeight;
+    setPanelHeight(Math.min(panelScreenHeight, Math.round(shown)) + step);
   }
 
   const settingsBudget = $derived(Math.round((screenHeight * 0.3) / (view.zoom || 1)));
@@ -673,6 +773,37 @@
     return () => clearTimeout(timer);
   });
 
+  /**
+   * 폭이 미끄러지는 동안 창 폭을 붙잡아 둡니다. 마감·반복 줄과 같은 이유입니다.
+   *
+   * 폭 전환은 200ms 동안 패널 폭을 매 프레임 바꿉니다. 그대로 두면 창을
+   * 열두 번쯤 리사이즈하고, 바탕화면에 깔린 투명 창이라 DWM이 따라오지 못해
+   * 끊깁니다. 넓어질 때는 첫 프레임에 다 넓힌 크기로, 좁아질 때는 끝날 때까지
+   * 지금 크기로 둡니다. 남는 자리는 투명해서 보이지 않습니다.
+   */
+  let widthHold = 0;
+  let widthUntil = 0;
+  let lanesBefore: number | null = null;
+
+  $effect(() => {
+    const next = shownLanes;
+    // 레인 수 말고는 지켜보지 않습니다. 배율이나 패널이 바뀌었다고 다시 돌면
+    // 걸어 둔 마무리 맞춤이 취소됩니다.
+    return untrack(() => {
+      const prev = lanesBefore;
+      lanesBefore = next;
+      if (prev === null || prev === next || !panel) return;
+
+      const grow = (laneMetrics(next).width - laneMetrics(prev).width) * (view.zoom || 1);
+      widthHold = panel.getBoundingClientRect().width + Math.max(0, grow);
+      const hold = (reducedMotion ? 0 : WIDTH_MS) + 80;
+      widthUntil = performance.now() + hold;
+      void requestFit();
+      const timer = setTimeout(() => void requestFit(), hold + 16);
+      return () => clearTimeout(timer);
+    });
+  });
+
   async function fitWindow() {
     if (!inTauri || !panel) return;
     const { getCurrentWindow, LogicalSize } = await import('@tauri-apps/api/window');
@@ -698,7 +829,8 @@
     if (!sliding && revealNow > 0) revealFull = revealNow;
 
     const pending = sliding ? Math.max(0, revealFull - revealNow) : 0;
-    const width = Math.ceil(rect.width) + PAD * 2;
+    const held = performance.now() < widthUntil ? widthHold : 0;
+    const width = Math.ceil(Math.max(rect.width, held)) + PAD * 2;
     const height = Math.ceil(rect.height + pending) + PAD * 2;
 
     // 같은 크기면 부르지 않습니다. IPC 한 번이 프레임 하나보다 비쌉니다.
@@ -867,6 +999,9 @@
   const compact = $derived(!showRows);
 
   const sorted = $derived([...store.categories].sort((a, b) => a.order - b.order));
+
+  /** 지금 보이는 레인 수. perPage가 주제 수보다 커도 레인은 주제 수까지입니다 */
+  const shownLanes = $derived(Math.max(1, Math.min(view.perPage, sorted.length || 1)));
 </script>
 
 <main
@@ -976,15 +1111,12 @@
       <SettingsPanel
         categories={sorted}
         tasks={store.tasks}
-        perPage={view.perPage}
-        maxPerPage={maxTopicsPerPage()}
         zoom={view.zoom}
         zoomSteps={ZOOM_STEPS}
         onAdd={() => addCategory()}
         onRename={renameCategory}
         onMove={moveCategory}
         onRemove={removeCategory}
-        onPerPage={setPerPage}
         onZoom={nudgeZoom}
         {settings}
         onSettings={patchSettings}
@@ -1036,12 +1168,38 @@
     <div
       class="grip"
       class:on={dragging}
-      role="separator"
-      aria-orientation="horizontal"
-      aria-label="위젯 높이 조절"
-      title="끌어서 높이 조절 · 두 번 누르면 자동"
+      role="slider"
+      aria-orientation="vertical"
+      aria-label="위젯 최대 높이. 두 번 누르면 기본값"
+      aria-valuenow={Math.round(panelScreenHeight)}
+      aria-valuemin={theme.layout.minColumnHeight}
+      aria-valuemax={Math.round(screenHeight * theme.layout.maxHeightCap)}
+      tabindex="0"
       onpointerdown={grabHeight}
+      onkeydown={nudgeHeight}
       ondblclick={() => setPanelHeight(null)}
+    >
+      <span class="bar"></span>
+    </div>
+
+    <!--
+      오른쪽 가장자리 손잡이. 한 화면에 보이는 주제 수를 정합니다.
+      안내 말풍선(title)은 달지 않습니다 — OS 기본 말풍선이라 모양을 고칠 수
+      없고, 위젯 위에 회색 상자가 뜨는 것이 위젯보다 더 눈에 띕니다.
+    -->
+    <div
+      class="side-grip"
+      class:on={widening}
+      role="slider"
+      aria-orientation="horizontal"
+      aria-label="한 화면에 보이는 주제 수. 두 번 누르면 기본값"
+      aria-valuenow={shownLanes}
+      aria-valuemin={1}
+      aria-valuemax={maxTopicsPerPage()}
+      tabindex="0"
+      onpointerdown={grabWidth}
+      onkeydown={nudgeWidth}
+      ondblclick={() => setPerPage(theme.layout.topicsPerPage)}
     >
       <span class="bar"></span>
     </div>
@@ -1155,8 +1313,43 @@
     opacity: 1;
   }
 
-  .grip.on .bar {
+  .grip.on .bar,
+  .side-grip.on .bar {
     background: rgba(255, 255, 255, 0.4);
+  }
+
+  .grip:focus-visible .bar,
+  .side-grip:focus-visible .bar {
+    opacity: 1;
+  }
+
+  .grip:focus-visible,
+  .side-grip:focus-visible {
+    outline: none;
+  }
+
+  /* 패널 오른쪽 바깥, 창 여백(PAD) 안에 걸칩니다. 카드를 가리지 않습니다. */
+  .side-grip {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: -11px;
+    width: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: ew-resize;
+    touch-action: none;
+  }
+
+  .side-grip .bar {
+    width: 3px;
+    height: 44px;
+  }
+
+  .side-grip:hover .bar,
+  .side-grip.on .bar {
+    opacity: 1;
   }
 
   /**
