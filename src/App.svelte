@@ -1008,18 +1008,21 @@
   class:desktop={!inTauri}
   class:active={interacting}
   style:padding="{PAD}px"
+  style:--pad="{PAD}px"
   style:--backdrop={theme.surface.backdrop}
   style:--backdrop-edge={theme.surface.backdropEdge}
   onmouseenter={() => (hovering = true)}
   onmouseleave={() => (hovering = false)}
 >
-  <!-- 배경판을 별도 레이어로 둡니다. background 색을 직접 전환하면 투명 창에서
-       매끄럽지 않은데, opacity는 GPU 합성이라 확실히 부드럽습니다. -->
-  <div class="backdrop" aria-hidden="true"></div>
-
   <!-- 배율은 창 크기가 아니라 여기서 정합니다. zoom은 transform과 달리 레이아웃
        단계에 반영되므로 마감선·축선 같은 1px 선이 축소에서 사라지지 않습니다. -->
-  <div class="panel" bind:this={panel} style:zoom={view.zoom}>
+  <div class="panel" bind:this={panel} style:zoom={view.zoom} style:--z={view.zoom || 1}>
+    <!-- 배경판을 별도 레이어로 둡니다. background 색을 직접 전환하면 투명 창에서
+         매끄럽지 않은데, opacity는 GPU 합성이라 확실히 부드럽습니다.
+         창이 아니라 패널에 붙입니다. 폭을 줄일 때 창은 애니메이션이 끝날 때까지
+         넓게 붙들고 있다가 한 번에 줄어드는데, 판이 창을 따르면 그 순간 뚝 끊겨
+         보입니다. 패널을 따르면 칸과 함께 부드럽게 줄어듭니다. -->
+    <div class="backdrop" aria-hidden="true"></div>
     <div class="dragbar" data-tauri-drag-region={inTauri ? true : undefined}>
       <!--
         로고에 색을 쓰지 않습니다.
@@ -1234,12 +1237,15 @@
 
   /* 조작 중에는 위젯 뒤에 판을 깝니다. 카드 표면만 진하게 하면 카드 사이로
      배경화면이 그대로 비쳐 오히려 산만합니다. */
+  /* 패널 안에 있어 zoom을 함께 받으므로, 화면에서 늘 같은 여백·모서리가 되도록
+     배율로 나눕니다. z-index -1은 패널의 쌓임 맥락 안에서 내용 뒤에 깔립니다. */
   .backdrop {
-    position: fixed;
-    inset: 0;
-    border-radius: 18px;
+    position: absolute;
+    inset: calc(var(--pad) / var(--z) * -1);
+    z-index: -1;
+    border-radius: calc(18px / var(--z));
     background: linear-gradient(165deg, var(--backdrop-edge), var(--backdrop));
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    border: calc(1px / var(--z)) solid rgba(255, 255, 255, 0.09);
     opacity: 0;
     pointer-events: none;
     /* 나갈 때. 천천히 물러나야 잔상이 남고 전환이 부드럽게 느껴집니다 */
@@ -1271,7 +1277,7 @@
     display: inline-flex;
     flex-direction: column;
     gap: 14px;
-    /* backdrop이 position:fixed라 그냥 두면 패널 위에 덮입니다 */
+    /* 배경판(.backdrop)의 기준이자, 그것을 내용 뒤에 가두는 쌓임 맥락입니다 */
     position: relative;
     z-index: 1;
   }
