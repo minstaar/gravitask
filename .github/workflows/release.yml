@@ -1,9 +1,7 @@
 name: release
 
-# 태그를 밀 때만 돕니다.
-#
-# pull_request로는 절대 트리거하지 않습니다. 이 저장소는 공개라, PR에서
-# 워크플로가 돌면 포크에서 온 코드가 서명 키 시크릿에 접근할 수 있습니다.
+# v* 태그 푸시 또는 수동 실행으로 Windows 릴리스 초안을 만듭니다.
+# 설치 파일 빌드와 업데이트 서명은 릴리스 워크플로에서만 진행합니다.
 on:
   push:
     tags:
@@ -34,9 +32,7 @@ jobs:
 
       - run: npm ci
 
-      # 명세는 배포 전에 반드시 통과해야 합니다. 제목 파싱이 깨지면 사용자가
-      # 적은 내용이 조용히 잘려 나가고, 배치가 깨지면 위젯이 화면을 가로막습니다.
-      - name: 명세 (파싱 · 표기 · 배치)
+      - name: 테스트 (입력 · 마감 표시 · 배치 · 반복)
         run: npm test
 
       - name: 타입 검사
@@ -53,10 +49,10 @@ jobs:
           releaseBody: |
             ### Windows
 
-            아래 `.exe`를 받아 실행하세요.
+            Assets에서 `Gravitask_<버전>_x64-setup.exe`를 받아 실행하세요.
+            Windows 코드 서명이 없어 SmartScreen 경고가 표시될 수 있습니다.
 
-            서명 인증서가 아직 없어 첫 실행에서 SmartScreen 경고가 뜹니다.
-            **추가 정보 → 실행**을 눌러 진행하시면 됩니다.
+            [변경 내역](https://github.com/minstaar/gravitask/blob/main/CHANGELOG.md)
           releaseDraft: true
           prerelease: false
           args: --bundles nsis

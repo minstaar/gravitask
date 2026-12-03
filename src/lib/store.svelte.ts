@@ -1,4 +1,4 @@
-﻿import { archiveTask, dropArchived, findArchived, pruneArchive, toTask } from './archive';
+import { archiveTask, dropArchived, findArchived, pruneArchive, toTask } from './archive';
 import { forgetTask } from './notify';
 import { logError, logInfo, logWarn, reasonOf } from './log';
 import { clearDone, loadOverlay, markDone, occurrenceOf, overlayKey } from './overlay';
@@ -49,13 +49,7 @@ const SEED: Category[] = [
 
 export const source: TaskSource = new LocalSource();
 
-/**
- * 붙어 있는 소스들.
- *
- * 지금은 로컬 하나뿐이지만, 완료를 처리하는 방법이 소스마다 다르므로 항목이
- * 어디서 왔는지 되짚을 수단이 필요합니다. 소스를 나중에 더해도 이 자리만
- * 늘어납니다.
- */
+/** 항목의 소스에 따라 로컬 완료 기록과 구독 일정의 완료 표시를 처리합니다. */
 const sources = new Map<string, TaskSource>([[source.id, source]]);
 
 export function registerSource(next: TaskSource): void {
