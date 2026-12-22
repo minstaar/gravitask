@@ -4,31 +4,25 @@
 
 **Feel the gravity of your deadlines.**
 
-마감이 가까운 일일수록 아래로 내려오는 Windows 바탕화면 할 일 위젯
+남은 시간을 카드의 높이로 보여 주는 할 일 관리 앱입니다.
 
-[![Windows용 다운로드](https://img.shields.io/badge/Windows%EC%9A%A9_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-417974?style=for-the-badge)](https://github.com/minstaar/gravitydue/releases/latest)
+<a href="https://github.com/minstaar/gravitydue/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Windows%EC%9A%A9_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-E4E6EB?style=for-the-badge"><img src="https://img.shields.io/badge/Windows%EC%9A%A9_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-191C26?style=for-the-badge" alt="Windows용 다운로드"></picture></a>
 
-[![최신 릴리스](https://img.shields.io/github/v/release/minstaar/gravitydue?label=release&color=417974)](https://github.com/minstaar/gravitydue/releases/latest)
-[![검사](https://github.com/minstaar/gravitydue/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/minstaar/gravitydue/actions/workflows/check.yml)
-[![MIT 라이선스](https://img.shields.io/github/license/minstaar/gravitydue?color=417974)](LICENSE)
+<a href="https://github.com/minstaar/gravitydue/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/v/release/minstaar/gravitydue?label=release&color=E4E6EB"><img src="https://img.shields.io/github/v/release/minstaar/gravitydue?label=release&color=191C26" alt="최신 릴리스"></picture></a>
+<a href="https://github.com/minstaar/gravitydue/actions/workflows/check.yml"><img src="https://github.com/minstaar/gravitydue/actions/workflows/check.yml/badge.svg?branch=main" alt="검사"></a>
+<a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/license/minstaar/gravitydue?color=E4E6EB"><img src="https://img.shields.io/github/license/minstaar/gravitydue?color=191C26" alt="MIT 라이선스"></picture></a>
 
 <!-- Microsoft Store 승인 뒤 이 주석을 풀어 공식 배지를 보여 줍니다.
 <a href="https://apps.microsoft.com/detail/9P6PJJL1ZNDD"><img src="https://get.microsoft.com/images/ko%20dark.svg" width="180" alt="Microsoft Store에서 다운로드"></a>
 -->
 
-[설치](#설치) · [사용법](#사용법) · [구조](#구조) · [변경 내역](CHANGELOG.md)
-
-![마감이 급한 일을 한눈에 보여 주는 GravityDue 위젯](docs/hero.png)
+![업무, 학업, 생활 할 일이 마감 순서대로 놓인 GravityDue 위젯](docs/hero.png)
 
 </div>
-
-> GravityDue was originally developed under the name Gravitask and renamed before its Microsoft Store release.
 
 ## 마감이 카드를 끌어내립니다
 
 ![시간이 지나면서 할 일 카드가 24h 선을 넘어 DUE 선으로 내려오고, 기한이 지난 카드를 완료하는 모습](docs/demo.gif)
-
-GravityDue에서는 카드의 위치가 곧 남은 시간입니다. 목록을 읽지 않아도 가장 아래에 있는 카드부터 처리하면 됩니다.
 
 | 카드의 위치 | 뜻 |
 | --- | --- |
@@ -36,26 +30,28 @@ GravityDue에서는 카드의 위치가 곧 남은 시간입니다. 목록을 �
 | `24h`와 `DUE` 사이 | 24시간 안에 끝내야 합니다. 시간이 지나는 만큼 내려옵니다. |
 | `DUE` 선 아래 | 기한이 지났습니다. |
 
-업무, 학업, 생활처럼 주제를 나눠도 모두 같은 시간축을 씁니다. 그래서 다른 주제의 일끼리도 무엇이 먼저인지 바로 비교할 수 있습니다.
+주제를 나눠도 모두 같은 시간축을 쓰므로, 업무와 약속처럼 성격이 다른 일도 높이만 보고 비교할 수 있습니다.
 
-## 왜 만들었나요
+## 개발 배경
 
-할 일 목록은 적은 순서나 날짜 글자로 마감을 보여 줍니다. 급한 일을 찾으려면 앱을 열고 날짜를 하나씩 비교해야 합니다. 과제와 업무, 약속이 서로 다른 목록에 있으면 비교하기가 더 어렵습니다.
+할 일 목록은 보통 적은 순서나 날짜 글자로 마감을 보여 줍니다. 무엇이 급한지 알려면 앱을 열고 날짜를 하나씩 비교해야 합니다. 과제와 업무, 약속이 서로 다른 목록에 있으면 비교하기가 더 어렵습니다.
 
-GravityDue는 그 비교를 화면의 위치로 바꿨습니다. 앱을 따로 열지 않아도 바탕화면에서 남은 시간이 보이도록 만들었습니다.
+GravityDue는 두 가지를 바꿨습니다. 날짜를 읽고 계산하는 일은 카드의 높이가 대신하고, 앱을 여는 일은 바탕화면에 늘 떠 있는 위젯이 대신합니다.
 
 ## 주요 기능
 
-- **한 줄 입력:** `보고서 내일 오후 6시`처럼 적으면 날짜와 시각을 알아서 나눕니다.
-- **반복 일정:** `매주 월수금 운동`, `매월 1일 월세`도 한 줄로 등록합니다.
-- **캘린더 연동:** Google 캘린더와 iCloud 캘린더의 일정을 할 일과 함께 봅니다.
-- **마감 알림:** 마감 24시간 전과 1시간 전에 알려 줍니다.
-- **바탕화면 위젯:** 다른 창을 가리지 않고, `Ctrl` + `Alt` + `G`로 바로 불러옵니다.
-- **백업:** 할 일을 파일로 저장하고 다른 PC에서 불러옵니다.
+- **한 줄 입력:** 할 일 하나를 적을 때마다 날짜와 시각을 따로 고르지 않도록, `보고서 내일 오후 6시`처럼 적으면 알아서 나눕니다.
+- **반복 일정:** 매주 하는 운동이나 매달 내는 월세를 다시 적지 않아도 됩니다. `매주 월수금 운동`, `매월 1일 월세`처럼 한 번 등록하면 다음 회차가 이어집니다.
+- **캘린더 연동:** 캘린더의 일정과 할 일을 번갈아 확인하지 않도록, Google 캘린더와 iCloud 캘린더의 일정을 같은 시간축에 놓습니다.
+- **마감 알림:** 위젯을 보고 있지 않을 때도 놓치지 않도록 마감 24시간 전과 1시간 전에 알려 줍니다.
+- **바탕화면 위젯:** 작업 중인 창을 가리지 않게 바탕화면에 머뭅니다. 필요할 때는 `Ctrl` + `Alt` + `G`로 불러옵니다.
+- **백업:** PC를 바꿔도 이어서 쓸 수 있게 할 일을 파일로 저장하고 불러옵니다.
 
 회원 가입이 없고, 할 일은 내 PC에만 저장합니다. [개인정보처리방침](PRIVACY.md)
 
-## 설치
+## 설치 및 사용 방법
+
+### 설치
 
 Windows 10·11 64비트(x64)에서 사용할 수 있습니다.
 
@@ -64,9 +60,9 @@ Windows 10·11 64비트(x64)에서 사용할 수 있습니다.
 
 설치 파일에 Windows 코드 서명이 없어 SmartScreen 경고가 표시될 수 있습니다. 새 버전은 앱의 `설정`에서 확인하고 설치합니다.
 
-**Gravitask를 쓰고 있었다면** 앱에서 업데이트하면 됩니다. 1.1.0부터 이름이 GravityDue로 바뀌며 할 일, 설정, 캘린더, 자동 실행이 그대로 이어집니다.
+버전별로 바뀐 점은 [변경 내역](CHANGELOG.md)에 있습니다.
 
-## 사용법
+### 사용
 
 입력칸에 `서류 제출 내일 오후 6시`를 적고 `Enter`를 누르세요. 인식한 날짜와 시각은 입력칸 아래에서 확인하고 바꿀 수 있습니다.
 
@@ -96,7 +92,7 @@ Windows 10·11 64비트(x64)에서 사용할 수 있습니다.
 
 </details>
 
-## 구조
+## 기술 스택 및 시스템 구조
 
 | 영역 | 기술 |
 | --- | --- |
@@ -133,6 +129,10 @@ macOS용 코드도 있지만 컴파일만 확인하며 설치 파일은 제공�
 
 </details>
 
-## 라이선스
+## 라이선스 및 이전 이름
 
-[MIT](LICENSE)
+[MIT 라이선스](LICENSE)로 공개합니다.
+
+GravityDue의 이전 이름은 Gravitask입니다. Gravitask를 쓰고 있었다면 앱에서 업데이트하면 됩니다. 1.1.0부터 이름이 바뀌며 할 일, 설정, 캘린더, 자동 실행이 그대로 이어집니다.
+
+> GravityDue was originally developed under the name Gravitask and renamed before its Microsoft Store release.
