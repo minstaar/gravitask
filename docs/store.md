@@ -32,12 +32,12 @@ Get-AppxPackage minstaar.GravityDue.Test | Remove-AppxPackage
 
 ### 제출용
 
-파트너 센터에서 앱 이름을 예약한 뒤 **제품 ID** 화면의 값을 그대로 넣습니다. 대소문자와 띄어쓰기까지 같아야 합니다.
+파트너 센터에서 앱 이름을 예약한 뒤 **제품 ID** 화면의 값을 그대로 넣습니다. 대소문자와 띄어쓰기까지 같아야 합니다. GravityDue의 스토어 ID는 `9P6PJJL1ZNDD`입니다.
 
 ```powershell
-$env:MSIX_IDENTITY_NAME = '<Package/Identity/Name>'
-$env:MSIX_PUBLISHER = '<Package/Identity/Publisher>'
-$env:MSIX_PUBLISHER_DISPLAY_NAME = '<PublisherDisplayName>'
+$env:MSIX_IDENTITY_NAME = 'minstar.GravityDue'
+$env:MSIX_PUBLISHER = 'CN=F3012653-E063-4D6C-8F82-3541F0288C4E'
+$env:MSIX_PUBLISHER_DISPLAY_NAME = 'minstar'
 npm run msix
 ```
 
@@ -125,7 +125,7 @@ GravityDue에서는 이렇게 됩니다.
 | 패키지 밖에서의 동작 | 그대로임 | 같은 코드를 일반 프로그램으로 띄우면 업데이트를 GitHub에서 확인함. NSIS 설치 파일도 만들어짐(설치는 해 보지 않음) |
 | 패키지 업데이트 | 앱을 닫으면 됨 | 0.9.0.0에서 1.0.0.0으로 직접 올렸고 할 일이 남음. 앱이 켜져 있으면 설치가 거절됨 |
 | 스토어가 켜져 있는 앱을 업데이트하는 방식 | **확인 못 함** | 늘 켜 두는 위젯이라 업데이트가 늦어질 수 있음 |
-| 앱 인증 키트(WACK) | 필수 항목 실패 없음 | 설치한 시험 패키지로 검사. 선택 항목인 "차단된 실행 파일"은 실패하는데, Rust와 Tauri에 든 `cmd.exe` 문자열 때문이며 Windows S 모드에만 관계가 있음. DPI 경고는 매니페스트에 적지 않아서 나오고, 실행 중에는 Per-Monitor V2로 동작함 |
+| 앱 인증 키트(WACK) | 통과 | 1.1.0 제출용 패키지로 검사해 전체 판정은 통과. 선택 항목인 "차단된 실행 파일"은 실패하는데, Rust와 Tauri에 든 `cmd.exe` 문자열 때문이며 Windows S 모드에만 관계가 있음. 설치한 시험 패키지로 검사하면 DPI 경고가 나오는데, 매니페스트에 적지 않아서이고 실행 중에는 Per-Monitor V2로 동작함 |
 | Windows 10 | **확인 못 함** | |
 
 ## 제출 전에 남은 일
@@ -168,6 +168,10 @@ Feel the gravity of your deadlines.
 ### 간단한 설명
 
 > 할 일과 마감을 한눈에! 바탕화면에서 간편하게 관리하는 할 일 위젯입니다. 구글·애플 캘린더 연동과 마감 알림을 지원합니다.
+
+### 키워드
+
+할 일, 마감, 위젯, 투두, todo, 캘린더 위젯, 일정 관리 도구
 
 ### runFullTrust가 필요한 이유
 
