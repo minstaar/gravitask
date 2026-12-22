@@ -1,6 +1,6 @@
 # Microsoft Store용 MSIX
 
-Microsoft Store에 올릴 MSIX를 만들고 시험하는 방법과, 스토어 버전에서 달라지는 점을 정리했습니다. 아직 스토어에 제출하지 않았습니다. 지금 배포하는 NSIS 설치 파일은 [배포 문서](release.md)에 있습니다.
+Microsoft Store에 올릴 MSIX를 만들고 시험하는 방법과, 스토어 버전에서 달라지는 점을 정리했습니다. 1.1.0은 2026년 12월 23일에 스토어 심사에 제출했습니다. 지금 배포하는 NSIS 설치 파일은 [배포 문서](release.md)에 있습니다.
 
 스토어에 올린 MSIX는 Microsoft가 서명하므로 인증서를 살 필요가 없습니다. EXE나 MSI로 제출하면 직접 서명해야 합니다.
 
@@ -140,6 +140,8 @@ GitHub 설치 파일은 릴리스 초안의 실제 1.1.0으로 깨끗한 Windows
 
 개인정보처리방침 주소는 `https://github.com/minstaar/gravitydue/blob/main/PRIVACY.md`입니다.
 
+제품 선언의 "Windows는 이 제품의 데이터를 OneDrive로의 자동 백업에 포함할 수 있습니다"는 기본값대로 켜 둡니다. 사용자가 Windows에서 고르는 기능이라 앱에서 막을 이유가 없습니다. 다만 스토어 버전을 처음 설치한 PC의 할 일은 `LocalCache`에 저장되고, [이 폴더는 Windows의 백업과 복원에서 빠집니다](https://learn.microsoft.com/en-us/uwp/api/windows.storage.applicationdata.localcachefolder). 그래서 설명 어디에도 OneDrive로 백업되거나 복원된다고 쓰지 않습니다.
+
 ### 설명
 
 ```text
@@ -158,7 +160,7 @@ GravityDue는 할 일과 캘린더 일정을 한곳에서 관리하는 바탕화
 - 바탕화면 위젯: 다른 창을 가리지 않으며, 단축키(Ctrl+Alt+G)로 바로 열 수 있습니다.
 - 백업: 할 일을 파일로 저장하고 다른 PC에서 불러올 수 있습니다.
 
-회원가입 없이 무료로 이용하세요. 등록한 할 일은 내 PC에만 저장됩니다.
+회원가입 없이 무료로 사용할 수 있으며, 할 일은 내 PC에 저장됩니다. 개발자는 사용자의 할 일 데이터를 수집하지 않습니다.
 
 [주의사항]
 - 앱을 삭제하면 등록한 할 일도 함께 삭제될 수 있습니다. 삭제하기 전에 [설정 > 백업]에서 할 일을 내보내 주세요.

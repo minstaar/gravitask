@@ -1,6 +1,6 @@
 # GravityDue 개인정보처리방침
 
-시행일: 2026년 12월 22일
+시행일: 2026년 12월 23일
 
 [English](#privacy-policy-english)
 
@@ -8,7 +8,7 @@ GravityDue는 할 일과 마감을 보여 주는 데스크톱 위젯입니다. *
 
 ## 이 기기에 저장하는 정보
 
-다음 정보는 사용자의 기기에만 저장되며 개발자에게 전송되지 않습니다. 할 일을 파일로 내보내면 다운로드 폴더에 저장하며, 이 파일에 캘린더 주소는 넣지 않습니다.
+다음 정보는 기본적으로 사용자의 기기에 저장되며 개발자에게 전송되지 않습니다. 할 일을 파일로 내보내면 다운로드 폴더에 저장하며, 이 파일에 캘린더 주소는 넣지 않습니다.
 
 | 정보 | 용도 |
 | --- | --- |
@@ -17,6 +17,12 @@ GravityDue는 할 일과 마감을 보여 주는 데스크톱 위젯입니다. *
 | 구독한 캘린더의 주소 | 캘린더 일정 가져오기. Windows에서는 자격 증명 관리자에, macOS에서는 앱 데이터 폴더에 저장합니다. |
 | 캘린더에서 마지막으로 가져온 일정 | 인터넷에 연결되지 않았을 때 표시 |
 | 오류 기록 | 문제 원인 확인. 주제 이름과 할 일 개수가 포함될 수 있습니다. |
+
+### 운영체제나 클라우드 서비스의 백업
+
+사용자가 운영체제의 백업 기능이나 클라우드 동기화 서비스를 쓰면, 그 서비스의 설정과 정책에 따라 위 정보의 일부가 외부 저장소에 백업될 수 있습니다. 개발자는 이 백업 데이터를 수집하거나 조회하지 않습니다.
+
+운영체제의 자동 백업만으로 모든 데이터가 복원된다고 보장할 수는 없습니다. 중요한 할 일은 앱의 `설정 → 백업`에서 파일로 내보내 따로 보관하세요. 이 파일에는 할 일, 주제, 완료 기록, 알림 설정이 들어갑니다.
 
 ## 인터넷에 연결하는 경우
 
@@ -46,19 +52,25 @@ GravityDue는 할 일과 마감을 보여 주는 데스크톱 위젯입니다. *
 
 # Privacy Policy (English)
 
-Effective date: December 22, 2026
+Effective date: December 23, 2026
 
 GravityDue is a desktop widget that shows your tasks and deadlines. **The developer does not collect your personal information.** There are no accounts, ads or analytics, and the developer runs no servers.
 
 ## Information stored on your device
 
-The following stays on your device and is never sent to the developer. If you export your tasks, the file is saved to your Downloads folder and does not include calendar addresses.
+By default, the following is stored on your device. It is never sent to the developer. If you export your tasks, the file is saved to your Downloads folder and does not include calendar addresses.
 
 - Tasks, topics, deadlines and completion history, with a backup copy in the same folder in case a file is damaged
 - App settings and window position
 - Addresses of calendars you subscribe to (in Credential Manager on Windows, in the app data folder on macOS)
 - The most recently fetched calendar events, so they can be shown offline
 - Error logs, which may include topic names and the number of tasks
+
+### Backups by your operating system or cloud services
+
+If you use your operating system's backup feature or a cloud sync service, some of this information may be backed up to external storage, depending on that service's settings and policies. The developer does not collect or view these backups.
+
+Automatic backups by the operating system are not guaranteed to restore all of your data. To keep a copy of important tasks, export them to a file from the backup section of the app's settings. The file contains your tasks, topics, completion history and notification settings.
 
 ## When the app connects to the internet
 
