@@ -16,6 +16,6 @@ AppsAndFeaturesEntries:
 Installers:
 - Architecture: x64
   InstallerUrl: https://github.com/minstaar/gravitydue/releases/download/v1.1.0/GravityDue_1.1.0_x64-setup.exe
-  InstallerSha256: B303701B6FE248C33BBB3EC18C2656294850A478B5AB930372C0888716486EF8
+  InstallerSha256: 4AA91B470870838A16AD9CB80300EFAACB88DFDF36071234EE33145C77B2C9C9
 ManifestType: installer
 ManifestVersion: 1.28.0
