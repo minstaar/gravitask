@@ -22,6 +22,24 @@ function fail(message) {
 
 if (process.platform !== 'win32') fail('MSIX는 Windows에서만 만들 수 있습니다.');
 
+/** 1.0.0 → 1.0.0.0. 넷째 자리는 스토어가 쓰므로 0으로 비워 둡니다 */
+function packageVersion(version) {
+  const m = /^(\d+)\.\d+\.\d+$/.exec(version);
+  if (!m) fail(`패키지 버전으로 쓸 수 없는 버전입니다: ${version}`);
+  // Windows는 0.x도 설치합니다. 막는 것은 스토어라서 시험용은 그대로 둡니다.
+  if (!test && Number(m[1]) === 0) {
+    fail(
+      `지금 버전은 ${version}입니다. 스토어는 첫 자리가 0인 버전을 받지 않습니다.\n` +
+        'package.json의 버전을 1.0.0 이상으로 올린 뒤 다시 실행해 주세요.\n' +
+        '이 PC에서 시험만 하려면 npm run msix:test를 쓰세요.'
+    );
+  }
+  return `${version}.0`;
+}
+
+const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+const msixVersion = packageVersion(version);
+
 const identity = test
   ? {
       name: 'minstaar.Gravitask.Test',
@@ -45,17 +63,6 @@ if (!identity.name || !identity.publisher || !identity.publisherDisplayName) {
   );
 }
 
-/**
- * 스토어는 첫 자리가 0인 버전을 받지 않고, 넷째 자리는 0으로 비워 두라고 합니다.
- * 첫 자리에 언제나 1을 더합니다. 0.x일 때만 더하면 1.0.0이 앞서 낸 0.9.0(1.9.0.0)보다
- * 낮아져 업데이트가 가지 않습니다.
- */
-function storeVersion(version) {
-  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
-  if (!m) fail(`스토어 버전으로 바꿀 수 없는 버전입니다: ${version}`);
-  return `${Number(m[1]) + 1}.${m[2]}.${m[3]}.0`;
-}
-
 function makeappx() {
   const bin = join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Windows Kits', '10', 'bin');
   const found = (existsSync(bin) ? readdirSync(bin) : [])
@@ -67,7 +74,6 @@ function makeappx() {
 }
 
 const packer = makeappx();
-const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const out = join(tauriDir, 'target', 'msix', test ? 'test' : 'store');
 const layout = join(out, 'layout');
 rmSync(out, { recursive: true, force: true });
@@ -119,7 +125,7 @@ const values = {
   PUBLISHER: identity.publisher,
   PUBLISHER_DISPLAY_NAME: identity.publisherDisplayName,
   DISPLAY_NAME: identity.displayName,
-  VERSION: storeVersion(version),
+  VERSION: msixVersion,
 };
 const escapeXml = (s) =>
   s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -137,6 +143,6 @@ for (const name of [
 }
 
 // 3. 포장. makeappx가 매니페스트도 함께 검사합니다.
-const msix = join(out, `Gravitask_${values.VERSION}_x64.msix`);
+const msix = join(out, `Gravitask_${msixVersion}_x64.msix`);
 execFileSync(packer, ['pack', '/o', '/d', layout, '/p', msix], { stdio: 'inherit' });
 console.log(`\n${msix}`);
