@@ -42,6 +42,9 @@ Var OldDir
   ${If} $0 = 1
     !insertmacro UnpinShortcut "${dir}\${OLD_NAME}.lnk"
     Delete "${dir}\${OLD_NAME}.lnk"
+    ; 알리지 않으면 탐색기가 지운 아이콘을 수십 초 동안 바탕화면에 그대로 그려 둡니다.
+    ; SHCNE_DELETE, SHCNF_PATHW | SHCNF_FLUSH
+    System::Call 'shell32::SHChangeNotify(i 0x4, i 0x1005, w "${dir}\${OLD_NAME}.lnk", p 0)'
     CreateShortcut "${dir}\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
     !insertmacro SetLnkAppUserModelId "${dir}\${PRODUCTNAME}.lnk"
   ${EndIf}
