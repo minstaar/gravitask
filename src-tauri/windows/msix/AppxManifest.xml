@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- scripts/msix.mjs가 {{이름}}을 채워 씁니다. 설명은 docs/store.md에 있습니다. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+
+  <Identity
+    Name="{{IDENTITY_NAME}}"
+    Publisher="{{PUBLISHER}}"
+    Version="{{VERSION}}"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>{{DISPLAY_NAME}}</DisplayName>
+    <PublisherDisplayName>{{PUBLISHER_DISPLAY_NAME}}</PublisherDisplayName>
+    <Description>마감이 다가오는 걸 느끼게 하는 바탕화면 할 일 위젯</Description>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Resources>
+    <Resource Language="ko-KR" />
+  </Resources>
+
+  <!--
+    19041(Windows 10 2004) 아래로 내리지 마세요. 1903보다 낮으면 %APPDATA%의 기존
+    파일을 고칠 때 패키지 전용 사본이 생겨, 설치본에서 쓰던 할 일과 갈라집니다.
+  -->
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+
+  <Applications>
+    <Application Id="App" Executable="gravitask.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="{{DISPLAY_NAME}}"
+        Description="마감이 다가오는 걸 느끼게 하는 바탕화면 할 일 위젯"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Square71x71Logo="Assets\Square71x71Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!--
+          설치만으로 켜지지 않게 Enabled를 false로 둡니다. 설정 화면의 스위치가 켭니다.
+          TaskId는 src/packaged.rs의 STARTUP_TASK_ID와 같아야 합니다.
+        -->
+        <desktop:Extension Category="windows.startupTask" Executable="gravitask.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="GravitaskStartup" Enabled="false" DisplayName="{{DISPLAY_NAME}}" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

@@ -18,7 +18,7 @@ import { MS_HOUR } from './urgency';
  * 완료 경로가 소스에 따라 갈리는 셈입니다 — 우리 것은 옮기고, 남의 것은 적습니다.
  */
 
-const KEY = 'reminder-widget:done-overlay:v1';
+export const OVERLAY_KEY = 'reminder-widget:done-overlay:v1';
 
 /** `회차키` → 완료 시각 */
 type Overlay = Record<string, number>;
@@ -79,7 +79,7 @@ const KEEP_MS = 150 * 24 * MS_HOUR;
  */
 export async function loadOverlay(now = Date.now(), strict = false): Promise<Overlay> {
   const read = strict ? readJsonStrict<Overlay> : readJson<Overlay>;
-  const saved = (await read(KEY)) ?? {};
+  const saved = (await read(OVERLAY_KEY)) ?? {};
   const kept: Overlay = {};
   for (const [mark, at] of Object.entries(saved)) {
     if (typeof at === 'number' && now - at < KEEP_MS) kept[bare(mark)] = at;
@@ -88,12 +88,14 @@ export async function loadOverlay(now = Date.now(), strict = false): Promise<Ove
 }
 
 const inTurn = serial();
+/** 도는 동안 완료 표시를 고치는 다른 일은 기다립니다(가져오기) */
+export const holdOverlay = inTurn;
 
 export async function markDone(occurrence: string, at: number): Promise<void> {
   await inTurn(async () => {
     const overlay = await loadOverlay(at, true);
     overlay[overlayKey(occurrence)] = at;
-    await writeJson(KEY, overlay);
+    await writeJson(OVERLAY_KEY, overlay);
   });
 }
 
@@ -103,6 +105,6 @@ export async function clearDone(occurrence: string): Promise<void> {
     const key = overlayKey(occurrence);
     if (!(key in overlay)) return;
     delete overlay[key];
-    await writeJson(KEY, overlay);
+    await writeJson(OVERLAY_KEY, overlay);
   });
 }

@@ -1,0 +1,145 @@
+# Microsoft Store용 MSIX
+
+Microsoft Store에 올릴 MSIX를 만들고 시험하는 방법과, 스토어 버전에서 달라지는 점을 정리했습니다. 아직 스토어에 제출하지 않았습니다. 지금 배포하는 NSIS 설치 파일은 [배포 문서](release.md)에 있습니다.
+
+스토어에 올린 MSIX는 Microsoft가 서명하므로 인증서를 살 필요가 없습니다. EXE나 MSI로 제출하면 직접 서명해야 합니다.
+
+## 패키지 만들기
+
+Windows SDK의 `makeappx.exe`가 필요합니다. Visual Studio Build Tools와 함께 설치되는 경우가 많습니다. [winapp CLI](https://learn.microsoft.com/en-us/windows/apps/dev-tools/winapp-cli/guides/tauri)는 쓰지 않습니다.
+
+### 시험용
+
+```powershell
+npm run msix:test
+```
+
+`src-tauri/target/msix/test`에 패키지가 생깁니다. 앱 식별자가 `io.github.minstaar.gravitask.msixtest`라서 쓰던 설치본과 할 일이나 실행 상태가 섞이지 않습니다. 시험 패키지는 웹뷰 디버그 포트(9333)를 열어 두므로 배포하지 마세요.
+
+서명이 없어도 Windows 11의 **관리자 PowerShell**에서 설치할 수 있습니다. 인증서를 등록하거나 개발자 모드를 켤 필요가 없습니다.
+
+```powershell
+Add-AppxPackage -AllowUnsigned (Get-Item src-tauri\target\msix\test\*.msix).FullName
+```
+
+시작 메뉴에서 `Gravitask Test`를 실행합니다. 지울 때는 다음 명령을 씁니다.
+
+```powershell
+Get-AppxPackage minstaar.Gravitask.Test | Remove-AppxPackage
+```
+
+다른 MSIX 앱(예: Claude 데스크톱)의 터미널에서 확인할 때는 주의하세요. 그 터미널에서 보이는 `%APPDATA%`와 레지스트리는 그 앱의 전용 사본일 수 있습니다.
+
+### 제출용
+
+파트너 센터에서 앱 이름을 예약한 뒤 **제품 ID** 화면의 값을 그대로 넣습니다. 대소문자와 띄어쓰기까지 같아야 합니다.
+
+```powershell
+$env:MSIX_IDENTITY_NAME = '<Package/Identity/Name>'
+$env:MSIX_PUBLISHER = '<Package/Identity/Publisher>'
+$env:MSIX_PUBLISHER_DISPLAY_NAME = '<PublisherDisplayName>'
+npm run msix
+```
+
+`src-tauri/target/msix/store`에 서명 없는 패키지가 생깁니다. 서명은 스토어가 합니다.
+
+패키지 버전은 `package.json`의 버전 뒤에 `.0`을 붙인 값입니다. `1.0.0`은 `1.0.0.0`, `1.0.1`은 `1.0.1.0`이 됩니다. 넷째 자리는 스토어가 쓰므로 0으로 둡니다.
+
+스토어는 첫 자리가 0인 버전을 받지 않습니다. 그래서 v0.9.0은 GitHub에서만 공개하고, **스토어에는 1.0.0을 처음으로 제출합니다.** 0.x에서 `npm run msix`를 실행하면 빌드하기 전에 멈춥니다. Windows는 0.x 패키지도 설치하므로 `npm run msix:test`는 0.x에서도 쓸 수 있습니다.
+
+## 스토어 버전에서 달라지는 점
+
+실행 파일은 NSIS 설치본과 같은 코드입니다. 실행 파일이 자기 MSIX 패키지 폴더 안에서 실행됐을 때만 [packaged.rs](../src-tauri/src/packaged.rs)의 동작으로 바뀝니다.
+
+| 항목 | NSIS 설치본 | 스토어 버전 | 바꾼 이유 |
+| --- | --- | --- | --- |
+| 자동 시작 | HKCU의 `Run` 값 | 매니페스트의 `StartupTask` | 패키지 앱이 HKCU에 쓴 값은 전용 레지스트리로 들어가 Windows가 읽지 못합니다. 설정에는 켜졌다고 나오는데 실행되지 않습니다. |
+| 업데이트 | 6시간마다 GitHub 확인 | 업데이터를 붙이지 않음 | 스토어가 업데이트합니다. 설정의 업데이트 줄에는 안내 문구만 나옵니다. |
+| 알림 | 알림 플러그인 | Windows 알림 API | 플러그인은 설치본의 앱 ID로 보내는데, 패키지 앱에서는 오류 없이 사라집니다. |
+
+사용자가 작업 관리자나 Windows 설정에서 끈 자동 시작은 앱이 다시 켤 수 없습니다. 이때는 스위치가 꺼진 상태로 돌아가고 Windows 설정에서 켜라는 안내가 나옵니다.
+
+## 저장 위치와 갈아타기
+
+패키지 앱은 `%APPDATA%`와 패키지 전용 폴더를 겹쳐서 봅니다. 어느 쪽을 쓰는지는 앱의 데이터 폴더(`io.github.minstaar.gravitask`)가 어디에 있느냐로 갈립니다. Windows 11(빌드 26300)에서 확인한 동작은 다음과 같습니다.
+
+| 데이터 폴더가 있는 곳 | 있던 파일 | 새로 만드는 파일 |
+| --- | --- | --- |
+| `%APPDATA%`에만 | 그 자리에서 읽고 고침 | `%APPDATA%`에 생김 |
+| 어디에도 없음 | | 전용 폴더에 데이터 폴더부터 새로 생김 |
+| 양쪽 모두 | 이름이 같으면 전용 폴더의 파일을 읽음 | 전용 폴더에 생김 |
+
+위의 두 줄은 Gravitask 시험 패키지로, 마지막 줄은 다른 패키지 앱 안에서 시험 폴더로 확인했습니다.
+
+[Microsoft 문서](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes)는 새로 만드는 파일이 모두 전용 폴더로 간다고 설명합니다. 첫 줄의 결과는 이 설명과 다르므로 다른 Windows 버전에서는 달라질 수 있습니다. 그래도 있던 파일을 그대로 쓴다는 점은 문서와 같습니다(Windows 10 1903부터).
+
+Gravitask에서는 이렇게 됩니다.
+
+| 상황 | 할 일이 저장되는 곳 | 스토어 앱을 지우면 |
+| --- | --- | --- |
+| 설치본을 쓰던 PC | 원래의 `%APPDATA%\io.github.minstaar.gravitask` | 남음 |
+| 처음 설치한 PC | `%LOCALAPPDATA%\Packages\<패키지>\LocalCache\Roaming` | 함께 지워짐 |
+
+시험에서는 설치본이 남긴 것처럼 만든 할 일이 스토어 버전의 첫 화면에 바로 나왔습니다. 할 일을 완료하자 그때 처음 만들어진 완료 기록 파일도 원래 폴더에 생겼습니다. 따라서 **가져오기 기능 없이도 기존 할 일이 이어집니다.** 캘린더 주소도 Windows 자격 증명 저장소를 함께 쓰므로 이어질 것으로 봅니다.
+
+남는 위험은 두 가지입니다. 둘 다 `설정 → 백업`에서 미리 내보낸 파일이 있으면 되찾을 수 있습니다.
+
+1. **설치본을 지울 때 "앱 데이터 삭제"를 고르면 할 일이 지워집니다.** 스토어 버전이 같은 폴더를 쓰기 때문입니다. 스토어 설명과 릴리스 안내에 이 선택을 끄라고 적어야 합니다.
+2. **스토어 버전을 먼저 쓴 PC에 설치본을 나중에 깔면 할 일이 둘로 갈라집니다.** 설치본은 패키지 전용 폴더를 볼 수 없습니다. 한쪽에서 내보내 다른 쪽에서 가져오면 합쳐집니다.
+
+제안하는 갈아타기 순서는 다음과 같습니다.
+
+1. 설치본의 `설정 → 백업`에서 할 일을 내보내 둡니다.
+2. 설치본을 종료하고 스토어 버전을 설치해 할 일이 보이는지 확인합니다. 설치본이 켜져 있으면 스토어 버전은 새로 뜨지 않고 켜져 있던 위젯만 앞으로 나옵니다.
+3. "앱 데이터 삭제"를 끈 채로 설치본을 제거합니다. 설치본의 자동 시작 값도 이때 지워집니다.
+4. 스토어 버전의 설정에서 자동 시작을 다시 켭니다.
+
+처음부터 스토어 버전만 쓴 사람은 앱을 지우면 할 일도 함께 지워집니다. 스토어 설명에 지우기 전에 내보내라고 적어야 합니다.
+
+`unvirtualizedResources`로 가상화를 끄는 방법은 권하지 않습니다. 언제나 진짜 `%APPDATA%`를 쓰게 되지만 제한된 기능이라 스토어 심사에서 사유를 따로 승인받아야 합니다.
+
+## 확인 결과
+
+2026년 12월 22일 Windows 11(빌드 26300)에서 서명 없는 시험 패키지로 확인했습니다. 코드는 0.8.1 기준입니다.
+
+| 항목 | 결과 | 확인한 방법 |
+| --- | --- | --- |
+| 설치, 실행, 제거 | 됨 | 관리자 PowerShell에서 설치하고 시작 메뉴 경로로 실행 |
+| 자동 시작 켜기, 끄기 | 됨 | Windows에 기록된 작업 상태가 바뀜 |
+| 사용자가 Windows에서 끈 경우의 안내 | 됨 | 작업 상태 값을 직접 바꿔 재현 |
+| 로그인할 때 실제로 실행되는지 | **확인 못 함** | 로그아웃이 필요함 |
+| 업데이트 숨김 | 됨 | 업데이트 명령이 거절되고 플러그인이 없음 |
+| 기존 할 일 이어받기 | 됨 | 설치본 역할의 데이터를 미리 만들어 확인. 실제 설치본의 데이터로는 해 보지 않음 |
+| 알림 | 됨 | 알림 센터 기록에 남음. 같은 때 플러그인으로 보낸 알림은 남지 않음 |
+| 알림을 눌렀을 때 | **확인 못 함** | |
+| 캘린더 주소 저장, 삭제 | 됨 | 패키지 밖에서도 같은 자격 증명이 보임. 실제 캘린더 동기화는 해 보지 않음 |
+| 창 순서 | 됨 | 바탕화면 바로 위에 있음 |
+| Win+D를 눌렀을 때 | **확인 못 함** | 사용 중인 PC라 누르지 않음. 창 순서 코드는 설치본과 같음 |
+| 전역 단축키 등록 | 됨 | 다른 조합으로 등록하고, 다른 프로세스가 그 조합을 못 쓰는 것을 확인 |
+| 단축키를 눌렀을 때 | **확인 못 함** | 사용 중인 PC라 누르지 않음 |
+| 트레이 아이콘 | 됨 | Windows의 알림 영역 목록에 등록됨. 메뉴는 눌러 보지 않음 |
+| 두 번 실행 | 됨 | 프로세스가 하나로 유지됨 |
+| 설치본이 켜진 채 스토어 버전 실행 | 새로 뜨지 않음 | 패키지 밖에서 먼저 띄운 같은 앱만 남음 |
+| 패키지 밖에서의 동작 | 그대로임 | 같은 코드를 일반 프로그램으로 띄우면 업데이트를 GitHub에서 확인함. NSIS 설치 파일도 만들어짐(설치는 해 보지 않음) |
+| 패키지 업데이트 | 앱을 닫으면 됨 | 0.9.0.0에서 1.0.0.0으로 직접 올렸고 할 일이 남음. 앱이 켜져 있으면 설치가 거절됨 |
+| 스토어가 켜져 있는 앱을 업데이트하는 방식 | **확인 못 함** | 늘 켜 두는 위젯이라 업데이트가 늦어질 수 있음 |
+| Windows 10, 앱 인증 키트(WACK) | **확인 못 함** | |
+
+## 제출 전에 남은 일
+
+- `package.json`의 버전을 1.0.0으로 올립니다.
+- 실제 설치본의 할 일을 `설정 → 백업`으로 내보낸 뒤, 위의 순서대로 스토어 버전으로 갈아타기를 한 번 시험합니다. 지금까지는 시험용 데이터로만 확인했습니다.
+- 파트너 센터에 가입하고 앱 이름을 예약해 제품 ID를 받습니다.
+- `runFullTrust`가 필요한 이유를 제출 화면에 적습니다. 예: "바탕화면 바로 위에 창을 두고 알림 영역 아이콘과 전역 단축키를 쓰는 Win32 데스크톱 앱입니다."
+- 개인정보처리방침 주소가 필요합니다. 스토어 정책 10.5.1은 Win32 앱에도 요구합니다.
+- [Windows 앱 인증 키트](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-app-certification-kit)로 제출용 패키지를 검사합니다.
+- WebView2가 없는 PC에서는 앱이 뜨지 않습니다. NSIS 설치 파일은 WebView2를 받아 설치하지만 MSIX는 하지 않습니다. Windows 11에는 들어 있으므로 Windows 10에서 확인이 필요합니다.
+- 위의 "확인 못 함" 항목을 실제 PC에서 확인합니다.
+
+## 참고 문서
+
+- [패키지 앱의 파일과 레지스트리 동작](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes)
+- [StartupTask](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.startuptask)
+- [서명 없는 패키지 설치](https://learn.microsoft.com/en-us/windows/msix/package/unsigned-package)
+- [스토어 패키지 요구 사항](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements)
+- [스토어 정책](https://learn.microsoft.com/en-us/windows/apps/publish/store-policies)

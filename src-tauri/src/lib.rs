@@ -1,5 +1,7 @@
+mod backup;
 mod desktop;
 mod ics;
+mod packaged;
 mod storage;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -223,6 +225,9 @@ async fn look_for_update(app: &AppHandle) {
 /// 쪽이 무엇을 봤는지 어긋나는 순간 원인을 찾을 수 없게 됩니다.
 #[tauri::command]
 async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
+    if packaged::is_packaged() {
+        return Ok(None); // 스토어가 업데이트합니다
+    }
     let updater = updater(&app).map_err(|e| e.to_string())?;
     match updater.check().await {
         Ok(Some(update)) => Ok(Some(update.version)),
@@ -237,6 +242,9 @@ async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
 /// 사용자는 고장과 구분할 수 없습니다.
 #[tauri::command]
 async fn install_update(app: AppHandle) -> Result<(), String> {
+    if packaged::is_packaged() {
+        return Err("Microsoft Store에서 업데이트합니다".into());
+    }
     let updater = updater(&app).map_err(|e| e.to_string())?;
     let update = updater
         .check()
@@ -291,13 +299,35 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Microsoft Store로 설치한 앱인지. 설정 화면이 업데이트 줄을 바꿔 그립니다.
 #[tauri::command]
+fn is_store_app() -> bool {
+    packaged::is_packaged()
+}
+
+/// 스토어 버전의 알림. 설치본은 알림 플러그인을 그대로 씁니다(notify.ts).
+#[tauri::command(async)]
+fn notify_packaged(title: String, body: String) -> Result<(), String> {
+    packaged::notify(&title, &body).inspect_err(|e| log::error!("알림을 보내지 못했습니다: {e}"))
+}
+
+// 스토어 버전은 Windows의 답을 기다려야 하므로 메인 스레드 밖에서 돕니다.
+#[tauri::command(async)]
 fn autostart_enabled(app: AppHandle) -> bool {
+    if packaged::is_packaged() {
+        return packaged::autostart_enabled().unwrap_or_else(|err| {
+            log::warn!("자동 시작 상태를 읽지 못했습니다: {err}");
+            false
+        });
+    }
     app.autolaunch().is_enabled().unwrap_or(false)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
+    if packaged::is_packaged() {
+        return packaged::set_autostart(enabled);
+    }
     let launcher = app.autolaunch();
     let result = if enabled { launcher.enable() } else { launcher.disable() };
     result.map_err(|e| e.to_string())
@@ -381,6 +411,27 @@ fn forget_calendar_url(handle: String) -> Result<(), String> {
     ics::forget_url(&handle)
 }
 
+/// 내보낸 할 일을 다운로드 폴더에 적고 파일 이름을 돌려줍니다.
+///
+/// 저장할 자리를 묻지 않습니다. 묻는 창을 띄우려면 플러그인이 하나 더 필요한데,
+/// 다운로드 폴더면 어디 있는지 누구나 압니다.
+#[tauri::command(async)]
+fn export_backup(app: AppHandle, text: String) -> Result<String, String> {
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    let stem = format!("Gravitask-{}", chrono::Local::now().format("%Y-%m-%d"));
+    let path = backup::write_new(&dir, &stem, &text)?;
+    Ok(path.file_name().unwrap_or_default().to_string_lossy().into_owned())
+}
+
+/// 가져오기 직전의 모습을 앱 데이터 폴더의 backups에 남깁니다.
+#[tauri::command(async)]
+fn keep_before_import(app: AppHandle, text: String) -> Result<String, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("backups");
+    let stem = format!("before-import-{}", chrono::Local::now().format("%Y-%m-%d"));
+    let path = backup::write_new(&dir, &stem, &text)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 /// 왼쪽 가장자리를 끄는 동안 창은 화면 밖까지 넓혀져 있습니다. 그때의 위치는
 /// 위젯의 자리가 아니므로 저장하지 않습니다.
 static WINDOW_WIDENED: AtomicBool = AtomicBool::new(false);
@@ -428,13 +479,16 @@ fn build_tray(app: &tauri::App, state: Arc<WidgetState>) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&show, &hide, &pin, &sep, &quit])?;
     let pin_ref = pin.clone();
 
-    // 시작 직후 한 번, 이후 주기적으로 확인합니다.
-    let handle = app.handle().clone();
-    std::thread::spawn(move || loop {
-        let app = handle.clone();
-        tauri::async_runtime::spawn(async move { look_for_update(&app).await });
-        std::thread::sleep(UPDATE_INTERVAL);
-    });
+    // 시작 직후 한 번, 이후 주기적으로 확인합니다. 스토어 버전은 스토어가
+    // 업데이트하므로 묻지 않습니다.
+    if !packaged::is_packaged() {
+        let handle = app.handle().clone();
+        std::thread::spawn(move || loop {
+            let app = handle.clone();
+            tauri::async_runtime::spawn(async move { look_for_update(&app).await });
+            std::thread::sleep(UPDATE_INTERVAL);
+        });
+    }
 
     let tray = TrayIconBuilder::with_id("main-tray");
 
@@ -527,6 +581,14 @@ pub fn run() {
         }
     }));
 
+    // 스토어 버전에는 업데이터를 아예 붙이지 않습니다. 붙여만 두고 안 쓰면
+    // 언젠가 누가 부르는 순간 읽기 전용 패키지 폴더에 설치 파일을 돌리게 됩니다.
+    let builder = if packaged::is_packaged() {
+        builder
+    } else {
+        builder.plugin(tauri_plugin_updater::Builder::new().build())
+    };
+
     builder
         // 창 위치를 기억합니다. 크기는 내용에 맞춰 우리가 직접 정하므로
         // POSITION만 저장합니다. SIZE까지 맡기면 복원된 크기와 우리가 계산한
@@ -540,7 +602,6 @@ pub fn run() {
             MacosLauncher::LaunchAgent,
             None,
         ))
-        .plugin(tauri_plugin_updater::Builder::new().build())
         // 할 일과 주제를 앱 데이터 폴더의 JSON 파일에 둡니다. localStorage는
         // 브라우저가 언제든 비울 수 있고 출처에 묶여 있어 사용자 데이터를
         // 맡기기에 적절하지 않습니다.
@@ -579,6 +640,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             check_update,
             install_update,
+            is_store_app,
+            notify_packaged,
             autostart_enabled,
             set_autostart,
             fetch_calendar,
@@ -588,7 +651,9 @@ pub fn run() {
             storage_get,
             storage_set,
             storage_delete,
-            storage_recovery
+            storage_recovery,
+            export_backup,
+            keep_before_import
         ])
         .setup(|app| {
             // 배포판에서도 남깁니다.

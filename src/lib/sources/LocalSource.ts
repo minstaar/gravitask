@@ -31,6 +31,12 @@ export class LocalSource implements TaskSource {
   /** 읽고 고쳐 쓰는 일을 한 번에 하나씩 */
   #inTurn = serial();
   #cache: Task[] | null = null;
+
+  /** 도는 동안 목록을 고치는 다른 일은 기다립니다(가져오기) */
+  hold<T>(job: () => Promise<T>): Promise<T> {
+    return this.#inTurn(job);
+  }
+
   /**
    * 저장된 목록을 실제로 읽어 왔는가.
    *
@@ -44,6 +50,11 @@ export class LocalSource implements TaskSource {
     this.#cache = (await readJsonStrict<Task[]>(KEY)) ?? [];
     this.#loaded = true;
     return this.#cache;
+  }
+
+  /** 파일이 다른 길로 바뀌었을 때. 다음에 읽을 때 새로 가져옵니다 */
+  forget(): void {
+    this.#cache = null;
   }
 
   /**

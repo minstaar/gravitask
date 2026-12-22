@@ -20,3 +20,7 @@ GitHub Actions에서 `TAURI_SIGNING_PRIVATE_KEY`와 `TAURI_SIGNING_PRIVATE_KEY_P
 ## WinGet
 
 [WinGet 등록 문서](../winget/README.md)에 최초 등록 PR과 후속 버전 제출 절차를 정리했습니다. 앱에서 업데이트를 확인하면 GitHub Releases에 게시된 `latest.json`을 사용합니다.
+
+## Microsoft Store
+
+스토어용 MSIX를 만들고 시험하는 방법은 [스토어 문서](store.md)에 있습니다. 아직 제출하지 않았습니다.

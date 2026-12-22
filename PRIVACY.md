@@ -8,7 +8,7 @@ Gravitask는 할 일과 마감을 보여 주는 데스크톱 위젯입니다. **
 
 ## 이 기기에 저장하는 정보
 
-다음 정보는 사용자의 기기에만 저장되며 개발자에게 전송되지 않습니다.
+다음 정보는 사용자의 기기에만 저장되며 개발자에게 전송되지 않습니다. 할 일을 파일로 내보내면 다운로드 폴더에 저장하며, 이 파일에 캘린더 주소는 넣지 않습니다.
 
 | 정보 | 용도 |
 | --- | --- |
@@ -23,7 +23,7 @@ Gravitask는 할 일과 마감을 보여 주는 데스크톱 위젯입니다. **
 앱은 다음 경우에만 외부 서버에 연결합니다. 연결을 받는 서버는 사용자의 IP 주소를 알 수 있으며, 그 처리는 해당 서비스의 개인정보처리방침을 따릅니다.
 
 - **캘린더 구독:** 사용자가 캘린더 주소를 등록하면 그 주소의 서버에서 일정을 주기적으로 가져옵니다. 할 일이나 완료 기록은 보내지 않습니다. 구독하지 않으면 연결하지 않습니다.
-- **업데이트:** GitHub에서 받은 설치 버전은 새 버전이 있는지 GitHub에서 주기적으로 확인하고, 사용자가 설치를 선택하면 내려받습니다. Microsoft Store 버전은 GitHub에 연결하지 않으며 Microsoft Store가 업데이트합니다.
+- **업데이트:** GitHub에서 받은 설치 버전은 새 버전이 있는지 GitHub에서 주기적으로 확인하고, 사용자가 설치를 선택하면 다운로드합니다. Microsoft Store 버전은 GitHub에 연결하지 않으며 Microsoft Store가 업데이트합니다.
 
 ## 제3자 제공
 
@@ -52,7 +52,7 @@ Gravitask is a desktop widget that shows your tasks and deadlines. **The develop
 
 ## Information stored on your device
 
-The following stays on your device and is never sent to the developer:
+The following stays on your device and is never sent to the developer. If you export your tasks, the file is saved to your Downloads folder and does not include calendar addresses.
 
 - Tasks, topics, deadlines and completion history, with a backup copy in the same folder in case a file is damaged
 - App settings and window position

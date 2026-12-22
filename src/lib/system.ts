@@ -23,6 +23,26 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
   }
 }
 
+let storeApp: Promise<boolean> | undefined;
+
+/**
+ * Microsoft Store로 설치한 앱인지.
+ *
+ * 실행 중에 바뀌지 않으므로 한 번만 묻습니다. 못 물었으면 설치본으로 봅니다.
+ */
+export function isStoreApp(): Promise<boolean> {
+  storeApp ??= call<boolean>('is_store_app').then(
+    (yes) => yes ?? false,
+    () => false
+  );
+  return storeApp;
+}
+
+/** 스토어 버전의 알림. 설치본에서는 알림 플러그인을 씁니다(notify.ts) */
+export async function notifyPackaged(title: string, body: string): Promise<void> {
+  await call('notify_packaged', { title, body });
+}
+
 export async function isAutostartOn(): Promise<boolean> {
   return (await call<boolean>('autostart_enabled')) ?? false;
 }
@@ -56,7 +76,7 @@ export function explainUpdateError(reason: string): string {
   if (/read-only|permission|denied|os error (5|13|30)\b/i.test(reason))
     return isMac
       ? '앱을 바꿀 권한이 없습니다. 응용 프로그램 폴더로 옮긴 뒤 다시 시도해 주세요.'
-      : '앱을 바꿀 권한이 없습니다. 최신 설치 파일을 내려받아 다시 설치해 주세요.';
+      : '앱을 바꿀 권한이 없습니다. 최신 설치 파일을 다운로드해 다시 설치해 주세요.';
   if (/signature|verify|minisign/i.test(reason))
     return '다운로드한 파일을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.';
   return reason;

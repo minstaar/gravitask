@@ -8,13 +8,16 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
-    "test": "npm run test:parse && npm run test:format && npm run test:layout && npm run test:repeat && npm run test:serial",
+    "test": "npm run test:parse && npm run test:format && npm run test:layout && npm run test:repeat && npm run test:serial && npm run test:backup",
     "test:parse": "node ./src/lib/parseInput.test.ts",
     "test:format": "node ./src/lib/urgency.test.ts",
     "tauri": "tauri",
+    "msix": "node ./scripts/msix.mjs",
+    "msix:test": "node ./scripts/msix.mjs --test",
     "test:layout": "node ./src/lib/layout.test.ts",
     "test:repeat": "node ./src/lib/repeat.test.ts",
-    "test:serial": "node ./src/lib/serial.test.ts"
+    "test:serial": "node ./src/lib/serial.test.ts",
+    "test:backup": "node ./src/lib/backup.test.ts"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.2.0",
