@@ -9,7 +9,6 @@ import {
   removeJson,
   writeJson,
 } from './persist';
-import { maxTopicsPerPage } from './layout';
 import { rollRepeat } from './repeat';
 import { theme } from './theme';
 import { IcsSource } from './sources/IcsSource';
@@ -28,6 +27,7 @@ const TASK_KEY = 'reminder-widget:tasks:v1';
 const SEED_KEY = 'reminder-widget:seeded';
 const ZOOM_KEY = 'reminder-widget:zoom:v1';
 const PER_PAGE_KEY = 'reminder-widget:perPage:v1';
+const WIDE_LANES_KEY = 'reminder-widget:wideLanes:v1';
 const PANEL_HEIGHT_KEY = 'reminder-widget:panelHeight:v1';
 
 /**
@@ -327,7 +327,7 @@ export async function init(): Promise<void> {
   if (calendars.list.length > 0) await refresh();
 
   const savedPerPage = await readJson<number>(PER_PAGE_KEY);
-  if (savedPerPage) view.perPage = Math.max(1, Math.min(maxTopicsPerPage(), savedPerPage));
+  if (savedPerPage) view.perPage = Math.max(1, Math.min(theme.layout.maxTopicsPerPage, savedPerPage));
 }
 
 /**
@@ -410,7 +410,7 @@ export function setPanelHeight(next: number | null): void {
 }
 
 export function setPerPage(n: number): void {
-  const clamped = Math.max(1, Math.min(maxTopicsPerPage(), Math.round(n)));
+  const clamped = Math.max(1, Math.min(theme.layout.maxTopicsPerPage, Math.round(n)));
   view.perPage = clamped;
   keep(writeJson(PER_PAGE_KEY, clamped), '한 화면 주제 수');
 }
@@ -504,6 +504,18 @@ export async function wasSeeded(): Promise<boolean> {
 
 export async function markSeeded(): Promise<void> {
   await writeJson(SEED_KEY, true);
+}
+
+/**
+ * 폭 상한이 풀린 뒤 처음 켠 것인가. 물어본 순간 '아니오'가 됩니다.
+ *
+ * 화면 오른쪽에 붙여 둔 위젯은 넓어진 만큼 화면 밖으로 나갑니다. 그 한 번만
+ * 안으로 들입니다 — 매번 들이면 일부러 걸쳐 둔 사람의 자리를 켤 때마다 옮깁니다.
+ */
+export async function firstWideLanes(): Promise<boolean> {
+  if (await readJson<boolean>(WIDE_LANES_KEY)) return false;
+  await writeJson(WIDE_LANES_KEY, true);
+  return true;
 }
 
 export async function addTask(input: NewTask): Promise<void> {

@@ -125,7 +125,7 @@ fn spawn_position_saver(app: &AppHandle, moved: Arc<AtomicBool>) {
     std::thread::spawn(move || loop {
         std::thread::sleep(SAVE_INTERVAL);
 
-        if !moved.swap(false, Ordering::Relaxed) {
+        if WINDOW_WIDENED.load(Ordering::Relaxed) || !moved.swap(false, Ordering::Relaxed) {
             continue;
         }
 
@@ -329,6 +329,38 @@ fn forget_calendar_url(handle: String) -> Result<(), String> {
     ics::forget_url(&handle)
 }
 
+/// 왼쪽 가장자리를 끄는 동안 창은 화면 밖까지 넓혀져 있습니다. 그때의 위치는
+/// 위젯의 자리가 아니므로 저장하지 않습니다.
+static WINDOW_WIDENED: AtomicBool = AtomicBool::new(false);
+
+/// 창을 옮기면서 크기를 바꿉니다. 왼쪽 가장자리 끌기가 씁니다(App.svelte의 openLeft).
+///
+/// async가 아니라서 메인 스레드에서 돕니다. 창을 만지려면 그래야 합니다.
+#[tauri::command]
+fn shift_window(
+    window: WebviewWindow,
+    dx: i32,
+    width: i32,
+    height: i32,
+    widened: bool,
+) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let hwnd = raw_handle(&window).ok_or("창을 찾지 못했습니다")?;
+        WINDOW_WIDENED.store(widened, Ordering::Relaxed);
+        if desktop::shift_window(hwnd, dx, width, height) {
+            Ok(())
+        } else {
+            Err("창을 옮기지 못했습니다".into())
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, dx, width, height, widened);
+        Err("이 플랫폼에서는 왼쪽 가장자리를 끌 수 없습니다".into())
+    }
+}
+
 /// 위젯은 다른 창 뒤에 깔리고 작업표시줄에도 뜨지 않습니다. 되찾을 수단이
 /// 없으면 사용자 입장에서는 앱이 사라진 것과 구분되지 않습니다.
 fn build_tray(app: &tauri::App, state: Arc<WidgetState>) -> tauri::Result<()> {
@@ -486,7 +518,8 @@ pub fn run() {
             set_autostart,
             fetch_calendar,
             save_calendar_url,
-            forget_calendar_url
+            forget_calendar_url,
+            shift_window
         ])
         .setup(|app| {
             // 배포판에서도 남깁니다.

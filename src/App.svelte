@@ -1,5 +1,5 @@
 ﻿<script lang="ts">
-  import { untrack } from 'svelte';
+  import { flushSync, untrack } from 'svelte';
   import SettingsPanel from './lib/components/SettingsPanel.svelte';
   import Column, { WIDTH_MS } from './lib/components/Column.svelte';
   import QuickAdd from './lib/components/QuickAdd.svelte';
@@ -11,6 +11,7 @@
     saveFailure,
     calendars,
     endRepeat,
+    firstWideLanes,
     skipOccurrence,
     completeTask,
     init,
@@ -37,7 +38,7 @@
   } from './lib/store.svelte';
   import { isMac, MOD_LABEL } from './lib/platform';
   import { MS_HOUR } from './lib/urgency';
-  import { laneMetrics, maxTopicsPerPage } from './lib/layout';
+  import { laneMetrics, lanesAt } from './lib/layout';
   import { DEFAULTS, loadSettings, saveSettings, type Settings } from './lib/settings';
   import { runNotifications } from './lib/notify';
   import { installUpdate, onUpdateAvailable } from './lib/system';
@@ -253,9 +254,13 @@
    * 예산에서 밀려난 카드는 접히지 않고 구역 안에서 끌어 볼 수 있습니다.
    */
   let screenHeight = $state(1080);
+  let screenWidth = $state(1920);
 
   $effect(() => {
-    const read = () => (screenHeight = window.screen?.availHeight || window.innerHeight);
+    const read = () => {
+      screenHeight = window.screen?.availHeight || window.innerHeight;
+      screenWidth = window.screen?.availWidth || window.innerWidth;
+    };
     read();
     window.addEventListener('resize', read);
     return () => window.removeEventListener('resize', read);
@@ -405,25 +410,28 @@
    */
   let dragging = $state(false);
 
+  /**
+   * 지금 눈에 보이는 높이. 높이 조절은 저장된 값이 아니라 여기서 출발합니다.
+   *
+   * 저장된 값은 상한일 뿐이라 화면과 양쪽으로 어긋납니다. 할 일이 적으면
+   * 위젯이 상한보다 한참 짧고, 끝까지 줄이면 위젯은 최소 높이에서 멈췄는데
+   * 상한만 더 내려갑니다. 어느 쪽이든 상한에서 출발하면 그 차이만큼은 끌어도
+   * 화면이 그대로라 손잡이가 고장 난 것처럼 느껴집니다.
+   *
+   * 기둥은 미끄러지며 바뀌므로 중간 높이를 재지 않고 정해진 높이를 읽습니다.
+   */
+  function shownHeight(): number {
+    const col = panel?.querySelector<HTMLElement>('.column');
+    if (!col) return panelScreenHeight;
+    return Math.round((parseFloat(col.style.height) + chromeHeight) * (view.zoom || 1));
+  }
+
   function grabHeight(e: PointerEvent) {
     if (e.button !== 0) return;
     e.preventDefault();
     const handle = e.currentTarget as HTMLElement;
     const startY = e.clientY;
-    /**
-     * 지금 눈에 보이는 높이에서 출발합니다.
-     *
-     * 예산은 상한이라, 할 일이 적으면 위젯은 예산보다 한참 짧습니다. 예산에서
-     * 출발하면 위로 끄는 동안 상한만 내려가고 화면은 그대로입니다 — 상한이
-     * 내용 높이까지 내려와야 비로소 줄기 시작해서, 손잡이가 고장 난 것처럼
-     * 느껴졌습니다. 기둥의 실제 높이는 배율이 걸린 값이라 chrome에만 배율을
-     * 곱하면 같은 화면 픽셀 단위가 됩니다.
-     */
-    const col = panel?.querySelector('.column');
-    const shown = col
-      ? col.getBoundingClientRect().height + chromeHeight * (view.zoom || 1)
-      : panelScreenHeight;
-    const startH = Math.min(panelScreenHeight, Math.round(shown));
+    const startH = shownHeight();
     dragging = true;
     // 포인터 캡처는 있으면 좋고 없어도 됩니다. 여기서 던지면 끌기가 통째로
     // 죽으므로 삼킵니다.
@@ -444,51 +452,87 @@
       handle.removeEventListener('pointermove', move);
       handle.removeEventListener('pointerup', done);
       handle.removeEventListener('pointercancel', done);
+      handle.removeEventListener('lostpointercapture', done);
     };
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', done);
     handle.addEventListener('pointercancel', done);
+    handle.addEventListener('lostpointercapture', done);
   }
 
   /**
-   * 오른쪽 가장자리를 끌어 한 화면에 보이는 주제 수를 정합니다.
+   * 양옆 가장자리를 끌어 한 화면에 보이는 주제 수를 정합니다.
    *
    * 폭을 픽셀로 받지 않고 주제 수로 끊습니다. 레인 하나가 주제 하나라, 그
    * 사이의 폭은 레인을 쪼그라뜨려 제목만 자를 뿐 아무것도 더 보여 주지
    * 않습니다. 끄는 동안 가장 가까운 주제 수로 붙고, 저장 값은 예전 설정과
    * 같은 perPage라 옮길 데이터가 없습니다.
    *
-   * 오른쪽만 둡니다. 왼쪽으로 넓히려면 창을 넓히는 동시에 옮겨야 하는데, 두
-   * 호출 사이 한 프레임 위젯이 튀고 바탕화면에 붙은 창이라 좌표 기준도
-   * 다릅니다. 대신 화면 오른쪽 끝을 넘지 않게 막습니다.
+   * 끄는 쪽의 반대편 가장자리가 제자리에 남습니다. 어느 쪽을 끌어도 새 주제는
+   * 오른쪽 끝에 붙습니다 — 끄는 방향에 따라 주제 순서가 달라지면 안 되고, 시간
+   * 눈금이 왼쪽에 있어 눈금과 레인이 함께 움직이는 편이 읽기 쉽습니다.
    */
-  let widening = $state(false);
+  let widening = $state<'left' | 'right' | null>(null);
 
-  function lanesForWidth(target: number): number {
+  const screenLeft = () =>
+    (window.screen as Screen & { availLeft?: number }).availLeft ?? 0;
+  /** 오른쪽으로 늘릴 때와 왼쪽으로 늘릴 때 창이 쓸 수 있는 폭 */
+  const roomRight = () => screenLeft() + (window.screen?.availWidth ?? 0) - window.screenX;
+  const roomLeft = () => window.screenX + window.outerWidth - screenLeft();
+
+  /** 주제 n개를 펼친 창의 폭 */
+  function windowWidth(n: number): number {
+    // 기둥을 감싼 카드의 안쪽 여백. 빼먹으면 그만큼 화면 밖으로 나갑니다.
+    const col = panel?.querySelector('.column');
+    const frame =
+      panel && col ? panel.getBoundingClientRect().width - col.getBoundingClientRect().width : 0;
+    return laneMetrics(n).width * (view.zoom || 1) + frame + PAD * 2;
+  }
+
+  /**
+   * 이 화면에 들어가는 주제 수.
+   *
+   * 배율을 키우거나 작은 모니터로 옮기면 펼쳐 둔 주제가 화면보다 넓어질 수
+   * 있습니다. 넘치는 주제는 페이지로 넘깁니다. 저장된 값은 건드리지 않으므로
+   * 배율을 되돌리면 다시 펼쳐집니다.
+   */
+  let screenLanes = $state(theme.layout.maxTopicsPerPage);
+  /** 펼친 주제가 다 들어간 창의 폭. 미끄러지는 중간 폭이 아니라 끝난 뒤의 폭입니다 */
+  let spread = 0;
+
+  $effect(() => {
+    let most = theme.layout.maxTopicsPerPage;
+    while (most > 1 && windowWidth(most) > screenWidth) most--;
+    screenLanes = most;
+
+    const width = windowWidth(Math.min(shownLanes, most));
+    untrack(() => {
+      const grew = width - spread;
+      spread = width;
+      // 끄는 동안에는 손잡이가 화면 끝에서 멈춥니다. 여기는 배율이나 주제가 늘 때입니다.
+      if (revealed && !widening && !leftOpen) void pullOnScreen(grew);
+    });
+  });
+
+  function lanesForWidth(target: number, room: number): number {
     const z = view.zoom || 1;
-    let most = Math.min(maxTopicsPerPage(), Math.max(1, sorted.length));
-    // 화면 밖으로 나가지 않게. 창 위치를 모르면(브라우저 등) 막지 않습니다.
-    const left = window.screenX;
-    const screenLeft = (window.screen as Screen & { availLeft?: number }).availLeft ?? 0;
-    const edge = screenLeft + (window.screen?.availWidth ?? 0);
-    if (Number.isFinite(left) && edge > left) {
-      while (most > 1 && laneMetrics(most).width * z + PAD * 2 > edge - left) most--;
+    let most = Math.min(theme.layout.maxTopicsPerPage, Math.max(1, sorted.length));
+    // 화면 밖으로 늘리지 않게. 이미 걸쳐 있다고 줄이지는 않습니다.
+    // 창 위치를 모르면(브라우저 등) 막지 않습니다.
+    if (room > 0) {
+      while (most > shownLanes && windowWidth(most) > room) most--;
     }
-    let best = 1;
-    for (let n = 1; n <= most; n++) {
-      const d = Math.abs(laneMetrics(n).width * z - target);
-      if (d < Math.abs(laneMetrics(best).width * z - target)) best = n;
-    }
-    return best;
+    return lanesAt(target / z, most);
   }
 
   function grabWidth(e: PointerEvent) {
-    if (e.button !== 0) return;
+    // 왼쪽을 막 놓아 창을 되돌리는 중이면 그 0.3초는 받지 않습니다
+    if (e.button !== 0 || leftOpen) return;
     e.preventDefault();
     const handle = e.currentTarget as HTMLElement;
     const startX = e.clientX;
     const startW = laneMetrics(shownLanes).width * (view.zoom || 1);
-    widening = true;
+    widening = 'right';
     try {
       handle.setPointerCapture(e.pointerId);
     } catch {
@@ -496,11 +540,11 @@
     }
 
     const move = (ev: PointerEvent) => {
-      const n = lanesForWidth(startW + (ev.clientX - startX));
+      const n = lanesForWidth(startW + (ev.clientX - startX), roomRight());
       if (n !== shownLanes) setPerPage(n);
     };
     const done = () => {
-      widening = false;
+      widening = null;
       try {
         handle.releasePointerCapture(e.pointerId);
       } catch {
@@ -509,10 +553,244 @@
       handle.removeEventListener('pointermove', move);
       handle.removeEventListener('pointerup', done);
       handle.removeEventListener('pointercancel', done);
+      handle.removeEventListener('lostpointercapture', done);
     };
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', done);
     handle.addEventListener('pointercancel', done);
+    handle.addEventListener('lostpointercapture', done);
+  }
+
+  /**
+   * 왼쪽을 끄는 동안 창을 왼쪽으로 넓혀 두고 패널을 그 오른쪽 끝에 붙입니다.
+   *
+   * 그러면 폭이 바뀌어도 창은 그대로라, 오른쪽을 끌 때와 똑같은 전환이 좌우만
+   * 뒤집혀 돕니다.
+   *
+   * 넓히고 되돌리는 순간이 문제입니다. 창은 즉시 움직이는데 웹뷰의 그림은 한
+   * 프레임 늦어서, 그냥 옮기면 위젯이 통째로 튑니다. 그래서 창의 양쪽 끝에
+   * 위젯을 한 벌씩 미리 그려 두고 창만 옮깁니다 — 한 벌이 있던 자리에 다른 한
+   * 벌이 정확히 옵니다. 창을 화면보다 넓게 잡아 나머지 한 벌은 늘 화면 밖입니다.
+   */
+  let leftOpen = $state(false);
+  /** 넓혀 둔 창의 폭. 0이면 창은 패널을 따라갑니다 */
+  let openWidth = 0;
+  let closeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** 넓히기와 되돌리기가 겹치지 않게 한 줄로 세웁니다 */
+  let edgeWork: Promise<void> = Promise.resolve();
+
+  /**
+   * 왼쪽 손잡이를 띄울 수 있는가.
+   *
+   * 배율이 다른 모니터가 섞여 있으면 뺍니다. 넓힌 창이 옆 모니터에 더 많이
+   * 걸치면 Windows가 창의 배율을 그쪽으로 바꿔 위젯 크기가 달라집니다.
+   */
+  let canDragLeft = $state(false);
+  /** 모든 모니터를 합친 폭. 물리 픽셀 */
+  let desktopWidth = 0;
+
+  // 모니터는 꽂고 뺄 수 있으니 손이 올라올 때마다 다시 봅니다
+  $effect(() => {
+    if (!inTauri || isMac || !hovering) return;
+    void import('@tauri-apps/api/window')
+      .then(({ availableMonitors }) => availableMonitors())
+      .then((all) => {
+        const lefts = all.map((m) => m.position.x);
+        const rights = all.map((m) => m.position.x + m.size.width);
+        desktopWidth = Math.max(...rights) - Math.min(...lefts);
+        canDragLeft = all.length > 0 && all.every((m) => m.scaleFactor === all[0].scaleFactor);
+      })
+      .catch((err) => console.error('모니터를 읽지 못했습니다', err));
+  });
+
+  const physical = (css: number) => Math.round(css * (window.devicePixelRatio || 1));
+
+  async function shiftWindow(dx: number, width: number, height: number, widened: boolean) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('shift_window', {
+      dx,
+      width: physical(width),
+      height: physical(height),
+      widened,
+    });
+  }
+
+  /** 패널을 반대쪽 끝으로 보내고, 있던 자리에는 똑같은 그림을 남깁니다 */
+  function leaveGhost(toRight: boolean): HTMLElement | undefined {
+    if (!panel) return;
+    const z = view.zoom || 1;
+    const at = panel.getBoundingClientRect();
+    const ghost = panel.cloneNode(true) as HTMLElement;
+    ghost.inert = true;
+    ghost.style.position = 'absolute';
+    ghost.style.left = `${at.left / z}px`;
+    ghost.style.top = `${at.top / z}px`;
+    // 적던 글자는 속성이 아니라서 복제되지 않습니다
+    const typed = panel.querySelectorAll('input');
+    ghost.querySelectorAll('input').forEach((el, i) => (el.value = typed[i].value));
+    flushSync(() => (leftOpen = toRight));
+    panel.after(ghost);
+    return ghost;
+  }
+
+  /**
+   * 새로 놓은 그림이 화면에 나올 때까지 기다립니다.
+   *
+   * 배치가 끝난 것(settled)과 화면에 나온 것은 다릅니다. 막 넓힌 창은 그림을
+   * 새로 잡느라 몇 프레임이 더 걸리고, 그 전에 창을 옮기면 위젯이 한 프레임
+   * 사라집니다. 60ms는 손잡이가 한 칸을 넘기 전에 지나갑니다.
+   */
+  async function shownOnScreen() {
+    await settled();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    await settled();
+  }
+
+  function openLeft(): Promise<void> {
+    clearTimeout(closeTimer);
+    return (edgeWork = edgeWork.then(async () => {
+      if (leftOpen || !panel) return;
+      // 오른쪽을 막 놓았다면 창이 아직 패널보다 넓을 수 있습니다. 먼저 맞춥니다.
+      widthUntil = 0;
+      while (fitting) await settled();
+      await requestFit();
+
+      const shown = lastW;
+      let ghost: HTMLElement | undefined;
+      try {
+        openWidth = shown + Math.ceil(desktopWidth / (window.devicePixelRatio || 1));
+        await requestFit();
+        ghost = leaveGhost(true);
+        await shownOnScreen();
+        await shiftWindow(physical(shown) - physical(openWidth), openWidth, lastH, true);
+      } catch (err) {
+        // 넓히지 못했으면 원래대로 둡니다. 폭은 바뀌되 오른쪽으로 자랍니다.
+        console.error('왼쪽 가장자리 준비 실패', err);
+        leftOpen = false;
+        openWidth = 0;
+      } finally {
+        ghost?.remove();
+      }
+    }));
+  }
+
+  function closeLeft(): void {
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => {
+      edgeWork = edgeWork.then(async () => {
+        if (!leftOpen || widening) return;
+        const ghost = leaveGhost(false);
+        await shownOnScreen();
+        const { width, height } = panelSize();
+        try {
+          await shiftWindow(physical(openWidth) - physical(width), width, height, false);
+          [lastW, lastH] = [width, height];
+        } catch (err) {
+          lastW = lastH = 0;
+          console.error('왼쪽 가장자리 마무리 실패', err);
+        }
+        openWidth = 0;
+        ghost?.remove();
+        void requestFit();
+      });
+    }, WIDTH_MS + 120);
+  }
+
+  /**
+   * 왼쪽 가장자리를 끕니다.
+   *
+   * 마우스 자리를 이벤트에서 읽지 않고 OS에 묻습니다. 창이 움직이는 동안
+   * 이벤트의 좌표는 옮기기 전 창을 기준으로 계산되어 한 칸 폭만큼 틀릴 때가
+   * 있고, 그러면 주제 수가 한 번 되돌아갔다 옵니다. 이벤트는 '움직였다'는
+   * 신호로만 씁니다.
+   */
+  function grabLeft(e: PointerEvent) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget as HTMLElement;
+    const startW = laneMetrics(shownLanes).width * (view.zoom || 1);
+    const room = roomLeft();
+    const cursorX = async () => {
+      const { cursorPosition } = await import('@tauri-apps/api/window');
+      return (await cursorPosition()).x / (window.devicePixelRatio || 1);
+    };
+    const start = cursorX();
+    /** 손을 뗀 자리 */
+    let released: Promise<number> | null = null;
+    let running = false;
+    let again = false;
+    widening = 'left';
+    try {
+      handle.setPointerCapture(e.pointerId);
+    } catch {
+      /* 캡처 없이도 끌립니다 */
+    }
+
+    const follow = async () => {
+      again = true;
+      if (running) return;
+      running = true;
+      try {
+        while (again) {
+          again = false;
+          const moved = (await start) - (await (released ?? cursorX()));
+          // 누르기만 한 것으로는 창을 건드리지 않습니다
+          if (Math.abs(moved) < 4 && !leftOpen) continue;
+          await openLeft();
+          const n = lanesForWidth(startW + moved, room);
+          if (n !== shownLanes) setPerPage(n);
+        }
+      } catch (err) {
+        console.error('왼쪽 가장자리를 끌지 못했습니다', err);
+      } finally {
+        running = false;
+        if (released) closeLeft();
+      }
+    };
+    const move = () => void follow();
+    const done = () => {
+      widening = null;
+      released = cursorX();
+      void follow();
+      try {
+        handle.releasePointerCapture(e.pointerId);
+      } catch {
+        /* 잡은 적이 없으면 놓을 것도 없습니다 */
+      }
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', done);
+      handle.removeEventListener('pointercancel', done);
+      handle.removeEventListener('lostpointercapture', done);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', done);
+    handle.addEventListener('pointercancel', done);
+    handle.addEventListener('lostpointercapture', done);
+  }
+
+  /**
+   * 왼쪽 손잡이를 두 번 누르면 기본 주제 수로. 결과는 오른쪽 손잡이와 같습니다.
+   *
+   * 끌 때와 달리 자리가 모자라도 멈추지 않습니다. 두 번 눌렀는데 아무 일도
+   * 없으면 고장으로 보입니다. 왼쪽에 자리가 없으면 오른쪽으로 펼칩니다.
+   */
+  async function resetLeft() {
+    const n = Math.min(theme.layout.topicsPerPage, screenLanes, sorted.length || 1);
+    if (n === shownLanes) return;
+    if (n > shownLanes && windowWidth(n) > roomLeft()) {
+      // 첫 번째 누름에서 손이 흔들렸으면 창이 왼쪽으로 열려 있습니다. 닫힌 뒤에 펼칩니다.
+      await edgeWork;
+      while (leftOpen) await settled();
+      await edgeWork;
+      setPerPage(n);
+      return;
+    }
+    try {
+      await openLeft();
+      setPerPage(n);
+    } finally {
+      closeLeft();
+    }
   }
 
   /** 설정 칸을 뺐으므로 키보드로도 같은 일을 할 수 있어야 합니다 */
@@ -521,7 +799,7 @@
     if (!step) return;
     e.preventDefault();
     const z = view.zoom || 1;
-    const n = lanesForWidth(laneMetrics(Math.max(1, shownLanes + step)).width * z);
+    const n = lanesForWidth(laneMetrics(Math.max(1, shownLanes + step)).width * z, roomRight());
     if (n !== shownLanes) setPerPage(n);
   }
 
@@ -530,11 +808,7 @@
     const step = e.key === 'ArrowDown' ? 40 : e.key === 'ArrowUp' ? -40 : 0;
     if (!step) return;
     e.preventDefault();
-    const col = panel?.querySelector('.column');
-    const shown = col
-      ? col.getBoundingClientRect().height + chromeHeight * (view.zoom || 1)
-      : panelScreenHeight;
-    setPanelHeight(Math.min(panelScreenHeight, Math.round(shown)) + step);
+    setPanelHeight(shownHeight() + step);
   }
 
   const settingsBudget = $derived(Math.round((screenHeight * 0.3) / (view.zoom || 1)));
@@ -615,6 +889,7 @@
       .then(seedIfEmpty)
       .then(settled)
       .then(fitWindow)
+      .then(settleWideLanes)
       .catch((err) => console.error('첫 배치 실패', err))
       // 크기를 못 맞췄더라도 창은 반드시 보여야 합니다.
       // 잘려 보이는 편이 안 보이는 것보다 낫습니다.
@@ -718,7 +993,9 @@
    * ---
    *
    * 창은 왼쪽 위를 붙들고 크기만 바꿉니다. 사용자가 놓아둔 자리는 사용자의
-   * 것이고, 위젯이 스스로 옮겨 다니지 않습니다.
+   * 것이고, 위젯이 스스로 옮겨 다니지 않습니다. 예외는
+   * 둘입니다. 왼쪽 가장자리를 손으로 끌 때(openLeft)와, 배율이나 주제가 늘어
+   * 화면 밖으로 나갈 때(pullOnScreen).
    *
    * 한때는 마감·반복 줄이 접히고 펴질 때 그만큼 창을 위아래로 옮겨 기둥을
    * 화면에 붙들어 두었습니다. 계산은 맞았지만 전제가 틀렸습니다 — 이 위젯을
@@ -804,6 +1081,34 @@
     });
   });
 
+  /** 지금 패널에 딱 맞는 창 크기 */
+  function panelSize() {
+    const rect = panel?.getBoundingClientRect();
+    return {
+      width: Math.ceil(rect?.width ?? 0) + PAD * 2,
+      height: Math.ceil(rect?.height ?? 0) + PAD * 2,
+    };
+  }
+
+  /**
+   * 넓어지면서 화면 오른쪽으로 나간 만큼 왼쪽으로 들입니다.
+   *
+   * 새로 넓어진 만큼까지만 옮깁니다. 원래 걸쳐 두었던 몫은 사용자가 둔 자리입니다.
+   */
+  async function pullOnScreen(grew: number) {
+    const dx = Math.min(grew, spread - roomRight());
+    if (!inTauri || dx <= 0) return;
+    const { getCurrentWindow, PhysicalPosition } = await import('@tauri-apps/api/window');
+    const at = await getCurrentWindow().outerPosition();
+    await getCurrentWindow().setPosition(new PhysicalPosition(at.x - physical(dx), at.y));
+  }
+
+  /** 폭이 656px에서 멈추던 때와 견줘 넓어진 만큼을 한 번만 들입니다 */
+  async function settleWideLanes() {
+    if (!inTauri || !(await firstWideLanes())) return;
+    await pullOnScreen((laneMetrics(shownLanes).width - 656) * (view.zoom || 1));
+  }
+
   async function fitWindow() {
     if (!inTauri || !panel) return;
     const { getCurrentWindow, LogicalSize } = await import('@tauri-apps/api/window');
@@ -830,7 +1135,7 @@
 
     const pending = sliding ? Math.max(0, revealFull - revealNow) : 0;
     const held = performance.now() < widthUntil ? widthHold : 0;
-    const width = Math.ceil(Math.max(rect.width, held)) + PAD * 2;
+    const width = openWidth || Math.ceil(Math.max(rect.width, held)) + PAD * 2;
     const height = Math.ceil(rect.height + pending) + PAD * 2;
 
     // 같은 크기면 부르지 않습니다. IPC 한 번이 프레임 하나보다 비쌉니다.
@@ -838,9 +1143,8 @@
     lastW = width;
     lastH = height;
 
-    const win = getCurrentWindow();
     try {
-      await win.setSize(new LogicalSize(width, height));
+      await getCurrentWindow().setSize(new LogicalSize(width, height));
     } catch (err) {
       lastW = 0;
       lastH = 0;
@@ -1000,13 +1304,16 @@
 
   const sorted = $derived([...store.categories].sort((a, b) => a.order - b.order));
 
-  /** 지금 보이는 레인 수. perPage가 주제 수보다 커도 레인은 주제 수까지입니다 */
-  const shownLanes = $derived(Math.max(1, Math.min(view.perPage, sorted.length || 1)));
+  /** 지금 보이는 레인 수. 주제 수와 화면 폭을 넘지 않습니다 */
+  const shownLanes = $derived(
+    Math.max(1, Math.min(view.perPage, screenLanes, sorted.length || 1))
+  );
 </script>
 
 <main
   class:desktop={!inTauri}
   class:active={interacting}
+  class:from-right={leftOpen}
   style:padding="{PAD}px"
   style:--pad="{PAD}px"
   style:--backdrop={theme.surface.backdrop}
@@ -1103,7 +1410,7 @@
       {reducedMotion}
       budget={columnBudget}
       zoom={view.zoom}
-      perPage={view.perPage}
+      perPage={shownLanes}
       {settleDelay}
       heldId={editTarget?.id ?? null}
       onToggle={onComplete}
@@ -1192,13 +1499,13 @@
     -->
     <div
       class="side-grip"
-      class:on={widening}
+      class:on={widening === 'right'}
       role="slider"
       aria-orientation="horizontal"
       aria-label="한 화면에 보이는 주제 수. 두 번 누르면 기본값"
       aria-valuenow={shownLanes}
       aria-valuemin={1}
-      aria-valuemax={maxTopicsPerPage()}
+      aria-valuemax={theme.layout.maxTopicsPerPage}
       tabindex="0"
       onpointerdown={grabWidth}
       onkeydown={nudgeWidth}
@@ -1206,6 +1513,22 @@
     >
       <span class="bar"></span>
     </div>
+
+    <!-- 왼쪽 손잡이. 같은 값을 마우스로만 바꿉니다 — 키보드와 화면 읽기는
+         오른쪽 것 하나로 충분하고, 둘 다 잡히면 같은 조절이 두 번 읽힙니다.
+         macOS에서는 확인하지 못해 띄우지 않습니다. -->
+    {#if canDragLeft}
+      <div
+        class="side-grip left"
+        class:on={widening === 'left'}
+        role="presentation"
+        aria-hidden="true"
+        onpointerdown={grabLeft}
+        ondblclick={resetLeft}
+      >
+        <span class="bar"></span>
+      </div>
+    {/if}
   </div>
 </main>
 
@@ -1229,10 +1552,16 @@
     min-height: 100vh;
     display: flex;
     align-items: flex-start;
-    justify-content: center;
+    /* 폭이 바뀌는 동안 창이 패널보다 넓습니다. 가운데에 두면 그동안 위젯이
+       옆으로 밀렸다 돌아옵니다. */
+    justify-content: flex-start;
     /* 위젯에서 스크롤은 최후의 수단입니다. 창이 내용에 맞춰지므로 필요 없습니다 */
     overflow: hidden;
     position: relative;
+  }
+
+  main.from-right {
+    justify-content: flex-end;
   }
 
   /* 조작 중에는 위젯 뒤에 판을 깝니다. 카드 표면만 진하게 하면 카드 사이로
@@ -1267,6 +1596,7 @@
   /* 브라우저 개발용 가짜 바탕화면. Tauri에서는 창이 투명해야 하므로 뺍니다 */
   .desktop {
     align-items: center;
+    justify-content: center;
     background:
       radial-gradient(680px 420px at 12% -5%, rgba(90, 80, 190, 0.34), transparent 62%),
       radial-gradient(560px 400px at 96% 108%, rgba(20, 120, 130, 0.28), transparent 60%),
@@ -1292,12 +1622,15 @@
     margin-top: -14px;
   }
 
-  /* 패널의 flex gap이 손잡이 위에도 붙으므로 되돌립니다. 손잡이는 바닥에
-     붙어 있어야 '가장자리'로 읽힙니다. */
+  /* 세 손잡이는 패널 바깥, 창 여백(PAD) 안에 걸칩니다. 카드를 가리지 않고,
+     패널 안에 자리를 따로 차지하지 않습니다. 가장자리에 붙어 있어야
+     '가장자리'로 읽힙니다. */
   .grip {
-    flex: none;
-    margin-top: -14px;
-    height: 12px;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -11px;
+    height: 10px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1334,7 +1667,6 @@
     outline: none;
   }
 
-  /* 패널 오른쪽 바깥, 창 여백(PAD) 안에 걸칩니다. 카드를 가리지 않습니다. */
   .side-grip {
     position: absolute;
     top: 0;
@@ -1346,6 +1678,11 @@
     justify-content: center;
     cursor: ew-resize;
     touch-action: none;
+  }
+
+  .side-grip.left {
+    right: auto;
+    left: -11px;
   }
 
   .side-grip .bar {

@@ -16,10 +16,10 @@
 
 use std::ptr::{null, null_mut};
 
-use windows_sys::Win32::Foundation::HWND;
+use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetWindow, SetWindowPos, GW_HWNDNEXT, GW_HWNDPREV, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE,
+    FindWindowW, GetWindow, GetWindowRect, SetWindowPos, GW_HWNDNEXT, GW_HWNDPREV, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
 };
 
 fn wide(s: &str) -> Vec<u16> {
@@ -28,6 +28,27 @@ fn wide(s: &str) -> Vec<u16> {
 
 fn progman() -> HWND {
     unsafe { FindWindowW(wide("Progman").as_ptr(), null()) }
+}
+
+/// 창을 가로로 dx만큼 옮기면서 크기를 바꿉니다. 물리 픽셀입니다.
+///
+/// 옮기기와 크기 바꾸기를 따로 부르면 그 사이 한 프레임에 창이 엉뚱한 자리에
+/// 보입니다. SetWindowPos는 둘을 한 번에 합니다.
+pub fn shift_window(hwnd: isize, dx: i32, width: i32, height: i32) -> bool {
+    let window = hwnd as HWND;
+    let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    unsafe {
+        GetWindowRect(window, &mut rect) != 0
+            && SetWindowPos(
+                window,
+                null_mut(),
+                rect.left + dx,
+                rect.top,
+                width,
+                height,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            ) != 0
+    }
 }
 
 /// 이미 바탕화면 바로 위에 서 있는지.

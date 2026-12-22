@@ -181,18 +181,6 @@ function allocate(need: number[], floor_: number[], budget: number): number[] {
   return out.map((v) => Math.floor(v));
 }
 
-/**
- * 한 페이지에 넣을 수 있는 주제 수의 상한.
- *
- * maxWidth를 진짜 상한으로 만드는 값입니다. 예전에는 maxWidth가 있어도
- * laneMin이 이겨서 주제가 늘수록 위젯이 옆으로 자랐습니다 — 7주제에 1166px.
- * 폭을 붙들려면 레인 수를 붙드는 수밖에 없고, 나머지는 페이지를 넘겨 봅니다.
- */
-export function maxTopicsPerPage(t: Theme = theme): number {
-  const L = t.layout;
-  return Math.max(1, Math.floor((L.maxWidth - L.gutter + L.laneGap) / (L.laneMin + L.laneGap)));
-}
-
 export interface LaneMetrics {
   /** 레인 하나의 폭 */
   laneW: number;
@@ -203,29 +191,30 @@ export interface LaneMetrics {
 /**
  * 레인 폭과 기둥 폭.
  *
- * 폭에는 상한과 하한이 둘 다 있습니다. 상한(maxWidth)이 주제가 늘 때 위젯이
- * 화면을 잠식하는 것을 막고, 하한(minWidth)이 주제가 줄 때 위젯이 제 구실을
- * 못 할 만큼 좁아지는 것을 막습니다. 예전에는 상한만 있어서, 주제가 하나면
- * 기둥이 194px까지 쪼그라들었습니다.
+ * 레인 폭은 주제 수와 상관없이 같습니다. 여럿을 펼쳐도 제목이 더 잘리지 않고,
+ * 폭의 상한은 주제 수의 상한(maxTopicsPerPage)과 화면이 정합니다.
  *
- * 남는 폭은 레인들이 나눠 갖습니다. 하한만큼 상자를 넓혀 두고 레인은 선호
- * 폭에 두면 오른쪽에 쓰지 않는 자리가 남는데, 그 빈자리에는 아무 뜻이
+ * 하한(minWidth)은 주제가 줄 때 위젯이 제 구실을 못 할 만큼 좁아지는 것을
+ * 막습니다. 남는 폭은 레인들이 나눠 갖습니다. 하한만큼 상자를 넓혀 두고 레인은
+ * 그대로 두면 오른쪽에 쓰지 않는 자리가 남는데, 그 빈자리에는 아무 뜻이
  * 없습니다 — 레인이 넓어지면 적어도 제목이 더 들어갑니다.
- *
- * 순서가 중요합니다. 하한을 채우는 것보다 상한을 지키는 것이 먼저고,
- * laneMin은 그 둘보다도 먼저입니다 — 이보다 좁으면 제목이 거의 안 남습니다.
  */
 export function laneMetrics(count: number, t: Theme = theme): LaneMetrics {
   const L = t.layout;
   const n = Math.max(1, count);
   const gaps = (n - 1) * L.laneGap;
-  const room = L.maxWidth - L.gutter - gaps;
-  const fill = (L.minWidth - L.gutter - gaps) / n;
-  const laneW = Math.max(
-    L.laneMin,
-    Math.min(Math.max(L.laneWidth, fill), Math.floor(room / n))
-  );
-  return { laneW, width: Math.max(L.minWidth, L.gutter + n * laneW + gaps) };
+  const laneW = Math.max(L.laneWidth, (L.minWidth - L.gutter - gaps) / n);
+  return { laneW, width: L.gutter + n * laneW + gaps };
+}
+
+/** 끌어 온 자리에서 가장 가까운 주제 수. most를 넘지 않습니다 */
+export function lanesAt(target: number, most: number, t: Theme = theme): number {
+  let best = 1;
+  for (let n = 2; n <= most; n++) {
+    const off = (k: number) => Math.abs(laneMetrics(k, t).width - target);
+    if (off(n) < off(best)) best = n;
+  }
+  return best;
 }
 
 export function computeAxis(
