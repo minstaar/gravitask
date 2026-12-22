@@ -1,3 +1,4 @@
+mod backup;
 mod desktop;
 mod ics;
 mod packaged;
@@ -358,6 +359,27 @@ fn forget_calendar_url(handle: String) -> Result<(), String> {
     ics::forget_url(&handle)
 }
 
+/// 내보낸 할 일을 다운로드 폴더에 적고 파일 이름을 돌려줍니다.
+///
+/// 저장할 자리를 묻지 않습니다. 묻는 창을 띄우려면 플러그인이 하나 더 필요한데,
+/// 다운로드 폴더면 어디 있는지 누구나 압니다.
+#[tauri::command(async)]
+fn export_backup(app: AppHandle, text: String) -> Result<String, String> {
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    let stem = format!("Gravitask-{}", chrono::Local::now().format("%Y-%m-%d"));
+    let path = backup::write_new(&dir, &stem, &text)?;
+    Ok(path.file_name().unwrap_or_default().to_string_lossy().into_owned())
+}
+
+/// 가져오기 직전의 모습을 앱 데이터 폴더의 backups에 남깁니다.
+#[tauri::command(async)]
+fn keep_before_import(app: AppHandle, text: String) -> Result<String, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("backups");
+    let stem = format!("before-import-{}", chrono::Local::now().format("%Y-%m-%d"));
+    let path = backup::write_new(&dir, &stem, &text)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 /// 왼쪽 가장자리를 끄는 동안 창은 화면 밖까지 넓혀져 있습니다. 그때의 위치는
 /// 위젯의 자리가 아니므로 저장하지 않습니다.
 static WINDOW_WIDENED: AtomicBool = AtomicBool::new(false);
@@ -560,7 +582,9 @@ pub fn run() {
             fetch_calendar,
             save_calendar_url,
             forget_calendar_url,
-            shift_window
+            shift_window,
+            export_backup,
+            keep_before_import
         ])
         .setup(|app| {
             // 배포판에서도 남깁니다.

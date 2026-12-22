@@ -43,6 +43,11 @@ export class LocalSource implements TaskSource {
     return this.#cache;
   }
 
+  /** 파일이 다른 길로 바뀌었을 때. 다음에 읽을 때 새로 가져옵니다 */
+  forget(): void {
+    this.#cache = null;
+  }
+
   /**
    * 고쳐 쓰기 전에는 파일을 다시 데려옵니다.
    *

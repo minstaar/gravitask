@@ -9,7 +9,7 @@ import {
   removeJson,
   writeJson,
 } from './persist';
-import { rollRepeat } from './repeat';
+import { archiveIdOf, rollRepeat } from './repeat';
 import { theme } from './theme';
 import { IcsSource } from './sources/IcsSource';
 import { LocalSource } from './sources/LocalSource';
@@ -22,8 +22,8 @@ import {
 } from './subscriptions';
 import type { Category, NewTask, Task, TaskSource } from './types';
 
-const CAT_KEY = 'reminder-widget:categories:v1';
-const TASK_KEY = 'reminder-widget:tasks:v1';
+export const CAT_KEY = 'reminder-widget:categories:v1';
+export const TASK_KEY = 'reminder-widget:tasks:v1';
 const SEED_KEY = 'reminder-widget:seeded';
 const ZOOM_KEY = 'reminder-widget:zoom:v1';
 const PER_PAGE_KEY = 'reminder-widget:perPage:v1';
@@ -42,12 +42,13 @@ const PANEL_HEIGHT_KEY = 'reminder-widget:panelHeight:v1';
  * 베껴 적고 그것을 진실로 믿은 쪽이었습니다. 그래서 베낀 자리를 없앴고,
  * 여기만 남습니다.
  */
-const SEED: Category[] = [
+export const SEED: Category[] = [
   { id: 'study', name: '업무', order: 0 },
   { id: 'life', name: '생활', order: 1 },
 ];
 
-export const source: TaskSource = new LocalSource();
+const local = new LocalSource();
+export const source: TaskSource = local;
 
 /** 항목의 소스에 따라 로컬 완료 기록과 구독 일정의 완료 표시를 처리합니다. */
 const sources = new Map<string, TaskSource>([[source.id, source]]);
@@ -497,6 +498,12 @@ export async function refresh(): Promise<void> {
   store.tasks = lists.flat();
 }
 
+/** 파일이 통째로 바뀌었을 때(가져오기). 들고 있던 목록을 버리고 다시 읽습니다 */
+export async function reloadAll(): Promise<void> {
+  local.forget();
+  await refresh();
+}
+
 /** 예시 항목을 한 번만 넣기 위한 표시 */
 export async function wasSeeded(): Promise<boolean> {
   return (await readJson<boolean>(SEED_KEY)) === true;
@@ -530,17 +537,6 @@ export async function addTask(input: NewTask): Promise<void> {
  * 만들고, 확인 절차를 넣으면 그 감각이 죽습니다. 대신 사라진 것이 어디에도
  * 없는 게 아니라 기록으로 옮겨 갔을 뿐이라서 언제든 되돌릴 수 있습니다.
  */
-/**
- * 기록에 적을 id.
- *
- * 반복이 아니면 할 일 id 그대로입니다. 반복은 한 줄이 회차를 여러 번 지나므로
- * 회차(마감 시각)를 붙여 갈라놓습니다 — 그러지 않으면 이번 주 수업을 체크하는
- * 순간 지난주 기록이 사라집니다.
- */
-function archiveIdOf(task: Task): string {
-  return task.repeat ? `${task.id}@${task.due}` : task.id;
-}
-
 export async function completeTask(task: Task): Promise<void> {
   const src = sourceOf(task);
   const at = Date.now();

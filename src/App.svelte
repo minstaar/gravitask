@@ -39,6 +39,8 @@
   import { isMac, MOD_LABEL } from './lib/platform';
   import { MS_HOUR } from './lib/urgency';
   import { laneMetrics, lanesAt } from './lib/layout';
+  import type { Backup } from './lib/backup';
+  import { exportBackup, importBackup, readBackupFile } from './lib/transfer';
   import { DEFAULTS, loadSettings, saveSettings, type Settings } from './lib/settings';
   import { runNotifications } from './lib/notify';
   import { installUpdate, onUpdateAvailable } from './lib/system';
@@ -373,6 +375,12 @@
   $effect(() => {
     void loadSettings().then((saved) => (settings = saved));
   });
+
+  async function takeBackup(backup: Backup) {
+    const result = await importBackup(backup);
+    settings = result.settings;
+    return result.added;
+  }
 
   function patchSettings(patch: Partial<Settings>) {
     settings = { ...settings, ...patch };
@@ -1435,6 +1443,9 @@
         onAddTopic={(name) => addCategory(name)}
         onRemoveCalendar={(id) => void removeCalendar(id)}
         onSyncCalendars={() => void syncCalendars()}
+        onExport={exportBackup}
+        onReadBackup={readBackupFile}
+        onImport={takeBackup}
         maxHeight={settingsBudget}
         zoomFactor={view.zoom}
       />

@@ -11,20 +11,25 @@ import type { ArchivedTask, Task } from './types';
  * 기록은 마감이 아니라 완료 순으로 봅니다. 배열 끝이 가장 최근에 끝낸 일입니다.
  */
 
-const KEY = 'reminder-widget:archive:v1';
+export const ARCHIVE_KEY = 'reminder-widget:archive:v1';
 
 let cache: ArchivedTask[] | null = null;
 
 // 읽기에 실패하면 던집니다. 여기서 '기록이 없다'로 넘어가면 다음 완료가
 // 지난 기록을 통째로 덮어씁니다.
 async function read(): Promise<ArchivedTask[]> {
-  cache ??= (await readJsonStrict<ArchivedTask[]>(KEY, ARCHIVE_FILE)) ?? [];
+  cache ??= (await readJsonStrict<ArchivedTask[]>(ARCHIVE_KEY, ARCHIVE_FILE)) ?? [];
   return cache;
+}
+
+/** 파일이 다른 길로 바뀌었을 때(가져오기) */
+export function forgetArchiveCache(): void {
+  cache = null;
 }
 
 async function write(entries: ArchivedTask[]): Promise<void> {
   cache = entries;
-  await writeJson(KEY, entries, ARCHIVE_FILE);
+  await writeJson(ARCHIVE_KEY, entries, ARCHIVE_FILE);
 }
 
 /** 완료 순. 마지막이 가장 최근입니다 */

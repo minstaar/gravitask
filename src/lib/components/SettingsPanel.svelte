@@ -8,6 +8,8 @@
     onUpdateProgress,
     setAutostart,
   } from '../system';
+  import type { Backup, Merged } from '../backup';
+  import { reasonOf } from '../log';
   import type { Settings } from '../settings';
   import type { Subscription } from '../subscriptions';
   import type { Category, Task } from '../types';
@@ -29,6 +31,9 @@
     onAddTopic,
     onRemoveCalendar,
     onSyncCalendars,
+    onExport,
+    onReadBackup,
+    onImport,
     maxHeight,
     zoomFactor = 1,
   }: {
@@ -50,6 +55,11 @@
     onAddTopic: (name: string) => string;
     onRemoveCalendar: (id: string) => void;
     onSyncCalendars: () => void;
+    /** 다운로드 폴더에 저장하고 파일 이름을 돌려줍니다 */
+    onExport: () => Promise<string>;
+    /** 검사만 합니다. 이상한 파일이면 던집니다 */
+    onReadBackup: (file: File) => Promise<Backup>;
+    onImport: (backup: Backup) => Promise<Merged['added']>;
     /** 이 영역이 쓸 수 있는 최대 높이. 넘치는 만큼은 끌어서 봅니다 */
     maxHeight: number;
     /** 배율. 끄는 거리를 화면 픽셀에서 CSS 픽셀로 되돌리는 데 씁니다 */
@@ -153,6 +163,68 @@
     } finally {
       calBusy = false;
     }
+  }
+
+  /* ---------- 백업 ---------- */
+
+  let picker: HTMLInputElement | undefined = $state();
+  /** 고른 파일. 무엇이 들었는지 보여 주고 한 번 더 눌러야 들어옵니다 */
+  let picked = $state.raw<Backup | null>(null);
+  let backupBusy = $state(false);
+  let backupNote = $state('');
+  let backupWhy = $state('');
+
+  /** 결과는 사라지지 않습니다. 파일 이름은 찾으러 가는 동안 보고 있어야 합니다 */
+  async function runBackup(work: () => Promise<string>) {
+    if (backupBusy) return;
+    backupBusy = true;
+    backupNote = '';
+    backupWhy = '';
+    try {
+      backupNote = await work();
+    } catch (err) {
+      backupWhy = reasonOf(err);
+    } finally {
+      backupBusy = false;
+    }
+  }
+
+  const reconnect = (n: number) => `캘린더 ${n}개는 주소를 옮기지 않으니 다시 등록해 주세요.`;
+
+  const doExport = () =>
+    runBackup(async () => {
+      picked = null;
+      const name = await onExport();
+      const base = `다운로드 폴더에 ${name}으로 저장했습니다.`;
+      return calendars.length > 0
+        ? `${base} 캘린더 주소는 비밀번호와 같아서 넣지 않았습니다.`
+        : base;
+    });
+
+  const doPick = (input: HTMLInputElement) =>
+    runBackup(async () => {
+      const file = input.files?.[0];
+      // 비워 두어야 같은 파일을 다시 골라도 알아챕니다.
+      input.value = '';
+      picked = null;
+      if (file) picked = await onReadBackup(file);
+      return '';
+    });
+
+  const doImport = (backup: Backup) =>
+    runBackup(async () => {
+      const added = await onImport(backup);
+      picked = null;
+      const base =
+        added.tasks + added.categories + added.archive === 0
+          ? '새로 더할 것이 없습니다.'
+          : `할 일 ${added.tasks}개, 주제 ${added.categories}개, 완료 기록 ${added.archive}개를 더했습니다.`;
+      return backup.calendarCount > 0 ? `${base} ${reconnect(backup.calendarCount)}` : base;
+    });
+
+  function dayOf(at: number): string {
+    const d = new Date(at);
+    return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`;
   }
 
   /* ---------- 시작 · 업데이트 ---------- */
@@ -548,6 +620,46 @@
         {/each}
       {/if}
 
+      <h2 class="section">백업</h2>
+
+      <div class="row">
+        <span class="label">할 일 내보내기</span>
+        <button class="nudge action" disabled={backupBusy} onclick={doExport}>저장</button>
+      </div>
+      <div class="row">
+        <span class="label">할 일 가져오기</span>
+        <button class="nudge action" disabled={backupBusy} onclick={() => picker?.click()}>
+          파일 선택
+        </button>
+        <input
+          bind:this={picker}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onchange={(e) => doPick(e.currentTarget)}
+        />
+      </div>
+      {#if picked}
+        {@const file = picked}
+        <div class="guide">
+          <p>
+            <em>{dayOf(file.exportedAt)}에 내보낸 파일</em> · 할 일 {file.tasks.length}개, 주제
+            {file.categories.length}개, 완료 기록 {file.archive.length}개
+          </p>
+          <p>지금 있는 할 일은 그대로 두고, 파일에만 있는 것을 더합니다.</p>
+        </div>
+        <div class="row end">
+          <button class="nudge action" disabled={backupBusy} onclick={() => (picked = null)}>
+            취소
+          </button>
+          <button class="nudge action" disabled={backupBusy} onclick={() => doImport(file)}>
+            가져오기
+          </button>
+        </div>
+      {/if}
+      {#if backupNote}<div class="guide" role="status"><p>{backupNote}</p></div>{/if}
+      {#if backupWhy}<div class="row why" role="alert"><span>{backupWhy}</span></div>{/if}
+
       <h2 class="section">시작 · 업데이트</h2>
 
       <div class="row">
@@ -710,6 +822,10 @@
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+
+  .row.end {
+    justify-content: flex-end;
   }
 
   /* 큰 갈래를 나눕니다. 주제 편집과 환경설정은 성격이 다른 일입니다 */

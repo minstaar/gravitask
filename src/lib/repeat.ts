@@ -70,6 +70,17 @@ export interface Repeat {
   left: number | null;
 }
 
+/**
+ * 기록에 적을 id.
+ *
+ * 반복이 아니면 할 일 id 그대로입니다. 반복은 한 줄이 회차를 여러 번 지나므로
+ * 회차(마감 시각)를 붙여 갈라놓습니다 — 그러지 않으면 이번 주 수업을 체크하는
+ * 순간 지난주 기록이 사라집니다.
+ */
+export function archiveIdOf(task: { id: string; due: number; repeat?: Repeat }): string {
+  return task.repeat ? `${task.id}@${task.due}` : task.id;
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const WEEKDAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];

@@ -17,7 +17,7 @@ import { readJson, writeJson } from './persist';
  * 그대로 남아서, 무엇을 바꾸든 결과가 바로 위에 보입니다.
  */
 
-const KEY = 'reminder-widget:settings:v1';
+export const SETTINGS_KEY = 'reminder-widget:settings:v1';
 
 export interface Settings {
   /** 알림 전체 스위치. 꺼져 있으면 아래 값들은 의미가 없습니다 */
@@ -51,7 +51,7 @@ export const DEFAULTS: Settings = {
  * 읽을 때 거르면 한 번 저장하는 것만으로 정리됩니다.
  */
 export async function loadSettings(): Promise<Settings> {
-  const saved = await readJson<Partial<Settings>>(KEY);
+  const saved = await readJson<Partial<Settings>>(SETTINGS_KEY);
   const pick = <K extends keyof Settings>(key: K): Settings[K] =>
     typeof saved?.[key] === 'boolean' ? (saved[key] as Settings[K]) : DEFAULTS[key];
 
@@ -64,5 +64,5 @@ export async function loadSettings(): Promise<Settings> {
 }
 
 export async function saveSettings(next: Settings): Promise<void> {
-  await writeJson(KEY, next);
+  await writeJson(SETTINGS_KEY, next);
 }
