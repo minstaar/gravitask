@@ -5,13 +5,13 @@ GravityDue는 아직 WinGet에 등록하지 않았습니다. 이 폴더의 [1.1.
 ## 최초 등록
 
 1. GitHub에 v1.1.0을 게시합니다.
-2. `minstaar.GravityDue.installer.yaml`의 `InstallerSha256`과 `ReleaseDate`를 게시한 설치 파일에 맞게 바꿉니다. 지금 적힌 0 64자리는 자리만 채운 값입니다.
+2. `minstaar.GravityDue.installer.yaml`의 `InstallerSha256`과 `ReleaseDate`를 게시한 설치 파일에 맞는지 확인합니다. 지금 값은 릴리스 초안에 올라간 설치 파일의 값이므로, 다시 빌드하지 않았다면 그대로 씁니다.
 
    ```powershell
    (Get-FileHash .\GravityDue_1.1.0_x64-setup.exe).Hash
    ```
 
-3. 아래의 검사를 통과하면 `microsoft/winget-pkgs`에 `manifests/m/minstaar/GravityDue/1.1.0` 폴더를 추가하는 PR을 냅니다.
+3. 아래의 검사를 통과하면 포크의 `minstaar.GravityDue-1.1.0` 브랜치로 `microsoft/winget-pkgs`에 PR을 냅니다. 브랜치에는 `manifests/m/minstaar/GravityDue/1.1.0` 폴더만 들어 있습니다.
 
 ## 매니페스트 확인
 
@@ -27,4 +27,4 @@ winget validate --manifest winget\manifests\m\minstaar\GravityDue\1.1.0
 
 ## 후속 버전
 
-[WinGet 워크플로](../.github/workflows/winget.yml)는 릴리스 게시 또는 수동 실행 시 [Komac](https://github.com/russellbanks/Komac)으로 새 버전 PR을 엽니다. 최초 등록이 병합되고 저장소 변수 `WINGET_ENABLED`를 `true`로 정해야 실행됩니다. 수동 실행은 변수와 관계없이 됩니다. 워크플로에는 WinGet 저장소 포크와 `WINGET_TOKEN` 시크릿이 필요합니다. 시크릿에는 `public_repo` 권한이 있는 classic PAT를 사용합니다. 기존 릴리스를 다시 제출할 때는 워크플로를 수동으로 실행하며 릴리스 태그를 지정합니다.
+[WinGet 워크플로](../.github/workflows/winget.yml)는 릴리스 게시 또는 수동 실행 시 [Komac](https://github.com/russellbanks/Komac)으로 새 버전 PR을 엽니다. 최초 등록이 병합되고 저장소 변수 `WINGET_ENABLED`를 `true`로 정해야 실행됩니다. 수동 실행은 변수와 관계없이 됩니다. 워크플로에는 WinGet 저장소 포크와 `WINGET_TOKEN` 시크릿이 필요합니다. 시크릿에는 `public_repo` 권한이 있는 classic PAT를 사용합니다. 최초 등록이 병합되면 `gh secret set WINGET_TOKEN`으로 토큰을 넣고 `gh variable set WINGET_ENABLED --body true`로 켭니다. 기존 릴리스를 다시 제출할 때는 워크플로를 수동으로 실행하며 릴리스 태그를 지정합니다.

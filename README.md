@@ -105,19 +105,14 @@ Windows 10·11 64비트(x64)에서 사용할 수 있습니다.
 | 배포 | GitHub Actions, NSIS, MSIX |
 
 ```mermaid
-flowchart LR
-  subgraph UI["화면 · Svelte"]
-    P["한국어 입력 해석"] --> S["할 일 상태"]
-    S --> L["마감 위치 계산"] --> C["카드"]
-  end
-  subgraph Core["앱 · Rust"]
-    F["파일 저장과 복구"]
-    I["캘린더 가져오기"]
-    W["바탕화면 창 유지"]
-  end
-  S <--> F
+flowchart TB
+  G["Google · iCloud 캘린더"] --> I["캘린더 가져오기 · Rust"]
+  P["한국어 입력 해석 · Svelte"] --> S["할 일 상태 · Svelte"]
   I --> S
-  G["Google · iCloud"] --> I
+  S <--> F["파일 저장과 복구 · Rust"]
+  S --> L["마감 위치 계산 · Svelte"]
+  L --> C["카드가 놓인 위젯"]
+  W["바탕화면 창 유지 · Rust"] --> C
 ```
 
 바탕화면 위에 창을 유지하는 방법, 카드 배치, 저장 방식을 고른 이유는 [설계 노트](DESIGN.md)에 적었습니다. 설치 파일과 업데이트 서명은 [배포 문서](docs/release.md)에 있습니다.
