@@ -1,5 +1,6 @@
 import { readJson, writeJson } from './persist';
 import type { Settings } from './settings';
+import { isStoreApp, notifyPackaged } from './system';
 import type { Category } from './types';
 import { theme } from './theme';
 import type { Task } from './types';
@@ -69,6 +70,10 @@ async function send(title: string, body: string): Promise<boolean> {
     return true;
   }
   try {
+    if (await isStoreApp()) {
+      await notifyPackaged(title, body);
+      return true;
+    }
     const api = await import('@tauri-apps/plugin-notification');
     let granted = await api.isPermissionGranted();
     if (!granted) granted = (await api.requestPermission()) === 'granted';

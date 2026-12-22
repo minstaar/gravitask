@@ -4,6 +4,7 @@
     checkUpdate,
     installUpdate,
     isAutostartOn,
+    isStoreApp,
     onUpdateProgress,
     setAutostart,
   } from '../system';
@@ -156,7 +157,21 @@
 
   /* ---------- 시작 · 업데이트 ---------- */
 
+  /** Microsoft Store로 설치한 앱. 업데이트는 스토어가 합니다 */
+  let storeApp = $state(false);
+
+  $effect(() => {
+    void isStoreApp().then((yes) => (storeApp = yes));
+  });
+
   let autostart = $state(false);
+  /**
+   * 스토어 버전에서 켜지 못한 사유.
+   *
+   * 사용자가 Windows에서 끈 자동 시작은 앱이 다시 켤 수 없습니다. 말없이
+   * 되돌아가기만 하면 스위치가 고장 난 것으로 보이므로 어디서 켜는지 적습니다.
+   */
+  let autostartWhy = $state('');
 
   $effect(() => {
     void isAutostartOn().then((on) => (autostart = on));
@@ -165,12 +180,14 @@
   async function toggleAutostart() {
     const next = !autostart;
     autostart = next; // 먼저 반응하고
+    autostartWhy = '';
     try {
       await setAutostart(next);
     } catch (err) {
       // 실패하면 되돌립니다. 켜졌다고 표시해놓고 실제로는 안 켜지는 게
       // 가장 나쁜 결과입니다.
       autostart = !next;
+      if (storeApp) autostartWhy = err instanceof Error ? err.message : String(err);
       console.warn('자동 시작 설정 실패', err);
     }
   }
@@ -546,6 +563,7 @@
           <span class="knob"></span>
         </button>
       </div>
+      {#if autostartWhy}<div class="row why"><span>{autostartWhy}</span></div>{/if}
 
       <!--
         눌렀는데 아무 표시도 없으면 사용자는 고장과 구분할 수 없습니다.
@@ -564,10 +582,14 @@
 
       <div class="row">
         <span class="label">업데이트</span>
-        {#if updateStatus}<span class="status" class:ready={newVersion}>{updateStatus}</span>{/if}
-        <button class="danger action" disabled={updateBusy} onclick={onUpdateClick}>
-          {newVersion ? '설치' : '확인'}
-        </button>
+        {#if storeApp}
+          <span class="status">Microsoft Store에서 자동으로 받습니다</span>
+        {:else}
+          {#if updateStatus}<span class="status" class:ready={newVersion}>{updateStatus}</span>{/if}
+          <button class="danger action" disabled={updateBusy} onclick={onUpdateClick}>
+            {newVersion ? '설치' : '확인'}
+          </button>
+        {/if}
       </div>
       {#if updateWhy}<div class="row why"><span>{updateWhy}</span></div>{/if}
     </div>

@@ -21,6 +21,26 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
   }
 }
 
+let storeApp: Promise<boolean> | undefined;
+
+/**
+ * Microsoft Store로 설치한 앱인지.
+ *
+ * 실행 중에 바뀌지 않으므로 한 번만 묻습니다. 못 물었으면 설치본으로 봅니다.
+ */
+export function isStoreApp(): Promise<boolean> {
+  storeApp ??= call<boolean>('is_store_app').then(
+    (yes) => yes ?? false,
+    () => false
+  );
+  return storeApp;
+}
+
+/** 스토어 버전의 알림. 설치본에서는 알림 플러그인을 씁니다(notify.ts) */
+export async function notifyPackaged(title: string, body: string): Promise<void> {
+  await call('notify_packaged', { title, body });
+}
+
 export async function isAutostartOn(): Promise<boolean> {
   return (await call<boolean>('autostart_enabled')) ?? false;
 }

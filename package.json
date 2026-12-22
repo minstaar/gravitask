@@ -12,6 +12,8 @@
     "test:parse": "node ./src/lib/parseInput.test.ts",
     "test:format": "node ./src/lib/urgency.test.ts",
     "tauri": "tauri",
+    "msix": "node ./scripts/msix.mjs",
+    "msix:test": "node ./scripts/msix.mjs --test",
     "test:layout": "node ./src/lib/layout.test.ts",
     "test:repeat": "node ./src/lib/repeat.test.ts"
   },
