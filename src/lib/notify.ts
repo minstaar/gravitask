@@ -1,4 +1,5 @@
-import { readJson, writeJson } from './persist';
+import { readJson, readJsonStrict, writeJson } from './persist';
+import { serial } from './serial';
 import type { Settings } from './settings';
 import type { Category } from './types';
 import { theme } from './theme';
@@ -20,9 +21,9 @@ const KEY = 'reminder-widget:notified:v1';
 type Kind = 'day' | 'hour' | 'over';
 
 const BANDS: { kind: Kind; upper: number; lower: number; label: string }[] = [
-  { kind: 'day', upper: 24, lower: 1, label: '하루 안에 마감' },
-  { kind: 'hour', upper: 1, lower: 0, label: '1시간 안에 마감' },
-  { kind: 'over', upper: 0, lower: Number.NEGATIVE_INFINITY, label: '기한이 지남' },
+  { kind: 'day', upper: 24, lower: 1, label: '24시간 이내 마감' },
+  { kind: 'hour', upper: 1, lower: 0, label: '1시간 이내 마감' },
+  { kind: 'over', upper: 0, lower: Number.NEGATIVE_INFINITY, label: '마감이 지났습니다' },
 ];
 
 /**
@@ -30,7 +31,7 @@ const BANDS: { kind: Kind; upper: number; lower: number; label: string }[] = [
  *
  * "정확히 24시간 전"을 노리면 그 순간에 앱이 꺼져 있었을 때 영영 못 보냅니다.
  * "24시간 안쪽인데 아직 안 보냈으면 보낸다"로 두면 늦게라도 도착합니다.
- * 그래서 문구도 '24시간 전'이 아니라 '하루 안에 마감'입니다 — 언제 보내든
+ * 그래서 문구도 '24시간 전'이 아니라 '24시간 이내 마감'입니다 — 언제 보내든
  * 참인 말이어야 합니다.
  */
 function bandOf(hours: number): Kind | null {
@@ -50,14 +51,31 @@ const nightMark = (now: number) => `night|${new Date(now).toDateString()}`;
 
 const KEEP_MS = 30 * 24 * MS_HOUR;
 
-async function loadSent(now: number): Promise<Sent> {
-  const saved = (await readJson<Sent>(KEY)) ?? {};
+async function loadSent(now: number, strict = false): Promise<Sent> {
+  const read = strict ? readJsonStrict<Sent> : readJson<Sent>;
+  const saved = (await read(KEY)) ?? {};
   // 오래된 기록은 버립니다. 그 할 일은 이미 사라졌고, 남겨 두면 파일만 붑니다.
   const kept: Sent = {};
   for (const [mark, at] of Object.entries(saved)) {
     if (typeof at === 'number' && now - at < KEEP_MS) kept[mark] = at;
   }
   return kept;
+}
+
+const inTurn = serial();
+
+/**
+ * 보낸 것만 더해 적습니다.
+ *
+ * 알림을 보내는 동안 할 일의 마감이 바뀌면 그쪽이 기록을 지웁니다(forgetTask).
+ * 시작할 때 읽어 둔 기록을 통째로 쓰면 지운 것이 되살아납니다.
+ */
+async function remember(marks: string[], now: number): Promise<void> {
+  await inTurn(async () => {
+    const sent = await loadSent(now, true);
+    for (const mark of marks) sent[mark] = now;
+    await writeJson(KEY, sent);
+  });
 }
 
 const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -127,7 +145,6 @@ export async function runNotifications(
   try {
     const sent = await loadSent(now);
     const names = new Map(categories.map((c) => [c.id, c.name]));
-    let changed = false;
 
     const enabled: Record<Kind, boolean> = {
       day: settings.notifyDayBefore,
@@ -144,18 +161,16 @@ export async function runNotifications(
     const quiet = !settings.nightAlerts && isNight(new Date(now));
 
     // 이번에 보내야 할 것들을 시점별로 모읍니다.
-    const pending: Record<Kind, string[]> = { day: [], hour: [], over: [] };
+    type Due = { mark: string; title: string };
+    const pending: Record<Kind, Due[]> = { day: [], hour: [], over: [] };
 
     for (const task of tasks) {
       if (task.completedAt !== null) continue;
       const kind = bandOf(hoursUntil(task.due, now));
       if (!kind || !enabled[kind]) continue;
-      if (sent[markOf(task.id, kind)]) continue;
-      pending[kind].push(tagged(task, names));
-      if (!quiet) {
-        sent[markOf(task.id, kind)] = now;
-        changed = true;
-      }
+      const mark = markOf(task.id, kind);
+      if (sent[mark]) continue;
+      pending[kind].push({ mark, title: tagged(task, names) });
     }
 
     if (quiet) {
@@ -167,12 +182,10 @@ export async function runNotifications(
       );
       if (!sent[mark] && overnight.length > 0) {
         const titles = overnight.map((t) => tagged(t, names));
-        if (await send('오늘 밤 사이 마감', `${summarize(titles)} — 아침에 다시 알려 드립니다`)) {
-          sent[mark] = now;
-          changed = true;
+        if (await send('밤사이 마감', `${summarize(titles)} — 아침에 다시 알려 드립니다`)) {
+          await remember([mark], now);
         }
       }
-      if (changed) await writeJson(KEY, sent);
       return;
     }
 
@@ -184,13 +197,14 @@ export async function runNotifications(
      * 스타트든 마감이 몰린 시각이든 같은 규칙으로 처리됩니다.
      */
     for (const { kind } of BANDS) {
-      const titles = pending[kind];
-      if (titles.length === 0) continue;
-      // 제목이 이미 '하루 안에 마감'이라고 말하므로 본문은 무엇인지만 답합니다
-      await send(labelOf(kind), summarize(titles));
+      const due = pending[kind];
+      if (due.length === 0) continue;
+      // 제목이 이미 '24시간 이내 마감'이라고 말하므로 본문은 무엇인지만 답합니다.
+      // 보내는 데 성공한 것만 적습니다. 못 보낸 것을 적으면 영영 안 갑니다.
+      if (await send(labelOf(kind), summarize(due.map((d) => d.title)))) {
+        await remember(due.map((d) => d.mark), now);
+      }
     }
-
-    if (changed) await writeJson(KEY, sent);
   } finally {
     // 멎었던 실행이 뒤늦게 끝나며 지금 도는 것의 빗장을 풀지 않게 합니다.
     if (token === runToken) runningSince = 0;
@@ -199,15 +213,17 @@ export async function runNotifications(
 
 /** 완료를 되돌리면 다시 알림을 받을 수 있어야 합니다 */
 export async function forgetTask(taskId: string): Promise<void> {
-  const sent = (await readJson<Sent>(KEY)) ?? {};
-  let changed = false;
-  for (const kind of ['day', 'hour', 'over'] as Kind[]) {
-    if (sent[markOf(taskId, kind)]) {
-      delete sent[markOf(taskId, kind)];
-      changed = true;
+  await inTurn(async () => {
+    const sent = (await readJsonStrict<Sent>(KEY)) ?? {};
+    let changed = false;
+    for (const kind of ['day', 'hour', 'over'] as Kind[]) {
+      if (sent[markOf(taskId, kind)]) {
+        delete sent[markOf(taskId, kind)];
+        changed = true;
+      }
     }
-  }
-  if (changed) await writeJson(KEY, sent);
+    if (changed) await writeJson(KEY, sent);
+  });
 }
 
 /** 야간 판정에 쓰는 시간대 (설정 화면 안내용) */

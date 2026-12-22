@@ -8,12 +8,13 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
-    "test": "npm run test:parse && npm run test:format && npm run test:layout && npm run test:repeat",
+    "test": "npm run test:parse && npm run test:format && npm run test:layout && npm run test:repeat && npm run test:serial",
     "test:parse": "node ./src/lib/parseInput.test.ts",
     "test:format": "node ./src/lib/urgency.test.ts",
     "tauri": "tauri",
     "test:layout": "node ./src/lib/layout.test.ts",
-    "test:repeat": "node ./src/lib/repeat.test.ts"
+    "test:repeat": "node ./src/lib/repeat.test.ts",
+    "test:serial": "node ./src/lib/serial.test.ts"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.2.0",
@@ -31,7 +32,6 @@
     "@tauri-apps/plugin-global-shortcut": "^2.3.2",
     "@tauri-apps/plugin-log": "^2.9.1",
     "@tauri-apps/plugin-notification": "^2.3.3",
-    "@tauri-apps/plugin-store": "^2.4.4",
     "@tauri-apps/plugin-updater": "^2.10.1"
   }
 }

@@ -41,7 +41,8 @@
   import { laneMetrics, lanesAt } from './lib/layout';
   import { DEFAULTS, loadSettings, saveSettings, type Settings } from './lib/settings';
   import { runNotifications } from './lib/notify';
-  import { installUpdate, onUpdateAvailable } from './lib/system';
+  import { storageRecovery } from './lib/persist';
+  import { explainUpdateError, installUpdate, onUpdateAvailable } from './lib/system';
   import { logError, reasonOf } from './lib/log';
   import { theme } from './lib/theme';
   import type { Repeat } from './lib/repeat';
@@ -91,6 +92,13 @@
    * 단축키를 같이 적어 그 사실을 알립니다.
    */
   let toast = $state<{ title: string; kind: ToastKind; why?: string } | null>(null);
+  /** 켤 때 깨진 저장 파일을 찾았으면. 닫을 때까지 남깁니다 */
+  let recovery = $state<'restored' | 'lost' | null>(null);
+
+  $effect(() => {
+    void storageRecovery().then((how) => (recovery = how));
+  });
+
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
   const UNDO_WINDOW = 7000;
@@ -111,12 +119,13 @@
     settleTimer = setTimeout(() => (settleDelay = 0), theme.motion.completeMs);
   }
 
-  type ToastKind = 'complete' | 'delete' | 'skip' | 'fail';
+  type ToastKind = 'complete' | 'delete' | 'skip' | 'fail' | 'update';
   const TOAST_LABEL = {
     complete: '완료',
-    delete: '지움',
+    delete: '삭제됨',
     skip: '건너뜀',
     fail: '저장 실패',
+    update: '업데이트 실패',
   } as const;
 
   function flash(title: string, kind: ToastKind, why?: string) {
@@ -376,7 +385,7 @@
 
   function patchSettings(patch: Partial<Settings>) {
     settings = { ...settings, ...patch };
-    void saveSettings(settings);
+    watch(saveSettings(settings), '설정');
   }
 
   /**
@@ -1226,12 +1235,8 @@
    * 씁니다: 맨 아래, 왼쪽 동그라미, 우클릭.
    *
    * 레인 폭이 158px이라 제목에 쓸 수 있는 것은 114px, 한글 여덟 자
-   * 남짓입니다. 대부분의 문구가 여기를 넘는데 줄이지 않았습니다 — 잘린
-   * 제목은 손을 올리게 만들고, 올리면 카드가 펼쳐지는 것까지 같이 알게
-   * 됩니다. 안내가 자기 자신을 가르치는 셈입니다.
-   *
-   * 구역을 가리키는 둘만 줄였습니다. 원래 문구가 172px과 155px이라 앞부분만
-   * 남으면 무슨 구역인지가 사라졌습니다.
+   * 남짓입니다. 처음 보는 안내가 잘리면 뜻을 짐작해야 하므로 그 안에 들게
+   * 적습니다.
    */
   async function seedIfEmpty() {
     if (store.tasks.length > 0) return;
@@ -1251,14 +1256,14 @@
 
     const demo: NewTask[] = [
       // 아래 둘은 그 구역에 실제로 서야 문구가 참이 됩니다.
-      { title: '기한 만료 구역', due: now - 4 * MS_HOUR, categoryId: second },
-      { title: '24시간 안쪽 구역', due: now + 3 * MS_HOUR, categoryId: first },
+      { title: '기한이 지난 할 일', due: now - 4 * MS_HOUR, categoryId: second },
+      { title: '24시간 이내 마감', due: now + 3 * MS_HOUR, categoryId: first },
       // 이 카드가 나머지를 치우는 도구입니다. 쓰이면서 자기도 사라집니다.
-      { title: '우클릭으로 수정,삭제', due: now + 48 * MS_HOUR, categoryId: first },
-      { title: '버튼을 클릭해서 완료', due: now + 144 * MS_HOUR, categoryId: second },
-      { title: '설정에서 주제 편집', due: now + 216 * MS_HOUR, categoryId: first },
-      { title: '외부 캘린더 연동 가능', due: now + 384 * MS_HOUR, categoryId: second },
-      { title: `크기 조절 ${zoomKey}+휠`, due: now + 624 * MS_HOUR, categoryId: first },
+      { title: '우클릭: 수정·삭제', due: now + 48 * MS_HOUR, categoryId: first },
+      { title: '동그라미: 완료', due: now + 144 * MS_HOUR, categoryId: second },
+      { title: '설정: 주제 편집', due: now + 216 * MS_HOUR, categoryId: first },
+      { title: '외부 캘린더 연동', due: now + 384 * MS_HOUR, categoryId: second },
+      { title: `${zoomKey}+휠: 크기 조절`, due: now + 624 * MS_HOUR, categoryId: first },
     ];
     for (const t of demo) await addTask(t);
   }
@@ -1384,7 +1389,7 @@
         title={editing ? '설정 닫기' : '설정'}
         onclick={() => (editing = !editing)}
       >
-        {editing ? '완료' : '설정'}
+        {editing ? '닫기' : '설정'}
       </button>
     </div>
 
@@ -1433,11 +1438,22 @@
         calendars={calendars.list}
         onAddCalendar={addCalendar}
         onAddTopic={(name) => addCategory(name)}
-        onRemoveCalendar={(id) => void removeCalendar(id)}
+        onRemoveCalendar={(id) => watch(removeCalendar(id), '캘린더 연결 해제')}
         onSyncCalendars={() => void syncCalendars()}
         maxHeight={settingsBudget}
         zoomFactor={view.zoom}
       />
+    {/if}
+
+    {#if recovery}
+      <div class="undo failed">
+        <span class="done-title wrap"
+          >{recovery === 'restored'
+            ? '저장 파일이 손상되어 마지막 백업으로 복구했습니다. 최근 변경 내용이 빠졌을 수 있습니다.'
+            : '저장 파일이 손상되어 할 일을 불러오지 못했습니다. 손상된 파일은 앱 데이터 폴더에 남아 있습니다.'}</span
+        >
+        <button class="dismiss" aria-label="닫기" onclick={() => (recovery = null)}>✕</button>
+      </div>
     {/if}
 
     {#if available}
@@ -1447,20 +1463,23 @@
           disabled={installing}
           onclick={() => {
             installing = true;
-            void installUpdate().catch(() => (installing = false));
-          }}>{installing ? '설치 중…' : '설치'}</button
+            void installUpdate().catch((err) => {
+              installing = false;
+              flash(`v${available}`, 'update', explainUpdateError(reasonOf(err)));
+            });
+          }}>{installing ? '업데이트 중…' : '업데이트'}</button
         >
         <button class="dismiss" aria-label="닫기" onclick={() => (available = null)}>✕</button>
       </div>
     {/if}
 
     {#if toast}
-      <div class="undo" class:failed={toast.kind === 'fail'}>
+      <div class="undo" class:failed={toast.why !== undefined}>
         <span class="done-title">{TOAST_LABEL[toast.kind]} · {toast.title}</span>
-        {#if toast.kind === 'fail'}
+        {#if toast.why !== undefined}
           <!-- 되돌릴 것이 없습니다. 아무 일도 안 일어났으니까요.
                대신 이유를 적습니다 — 이 화면 한 장이 곧 신고 자료입니다. -->
-          <span class="why" title={toast.why}>{toast.why ?? '저장할 수 없었습니다'}</span>
+          <span class="why" title={toast.why}>{toast.why}</span>
         {:else}
           <button onclick={() => void undoComplete()}>되돌리기 <kbd>{MOD_LABEL}Z</kbd></button>
         {/if}
@@ -1480,7 +1499,7 @@
       class:on={dragging}
       role="slider"
       aria-orientation="vertical"
-      aria-label="위젯 최대 높이. 두 번 누르면 기본값"
+      aria-label="위젯 최대 높이. 두 번 클릭하면 기본값"
       aria-valuenow={Math.round(panelScreenHeight)}
       aria-valuemin={theme.layout.minColumnHeight}
       aria-valuemax={Math.round(screenHeight * theme.layout.maxHeightCap)}
@@ -1502,7 +1521,7 @@
       class:on={widening === 'right'}
       role="slider"
       aria-orientation="horizontal"
-      aria-label="한 화면에 보이는 주제 수. 두 번 누르면 기본값"
+      aria-label="한 화면에 보이는 주제 수. 두 번 클릭하면 기본값"
       aria-valuenow={shownLanes}
       aria-valuemin={1}
       aria-valuemax={theme.layout.maxTopicsPerPage}
@@ -1763,6 +1782,11 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .done-title.wrap {
+    white-space: normal;
+    line-height: 1.45;
   }
 
   .undo button {

@@ -1,5 +1,6 @@
 mod desktop;
 mod ics;
+mod storage;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -26,7 +27,7 @@ const QUICK_ADD: &str = "Ctrl+Alt+G";
 struct WidgetState {
     /// 창이 포커스를 쥐고 있는지. 조작 중에는 아래로 내리지 않습니다.
     focused: AtomicBool,
-    /// 트레이의 '맨 앞에 고정'. 켜져 있으면 자리 유지를 하지 않습니다.
+    /// 트레이의 '항상 위에 표시'. 켜져 있으면 자리 유지를 하지 않습니다.
     pinned: AtomicBool,
     /// 사용자가 트레이에서 직접 숨겼는지.
     hidden: AtomicBool,
@@ -178,13 +179,18 @@ fn spawn_reveal_fallback(app: &AppHandle) {
     });
 }
 
+/// 새 버전 확인은 30초 안에 답이 없으면 그만둡니다. 내려받기에는 걸리지 않습니다.
+fn updater(app: &AppHandle) -> tauri_plugin_updater::Result<tauri_plugin_updater::Updater> {
+    app.updater_builder().timeout(Duration::from_secs(30)).build()
+}
+
 /// 새 버전이 있으면 트레이 메뉴에 알립니다.
 ///
 /// 찾자마자 받아서 설치하지는 않습니다. 설치는 앱 재시작을 뜻하는데, 할 일을
 /// 적는 중에 창이 사라지면 그건 데이터를 잃는 것과 같습니다. 언제 설치할지는
 /// 사용자가 정합니다.
 async fn look_for_update(app: &AppHandle) {
-    let updater = match app.updater() {
+    let updater = match updater(app) {
         Ok(u) => u,
         Err(err) => {
             log::warn!("업데이터를 쓸 수 없습니다: {err}");
@@ -195,7 +201,7 @@ async fn look_for_update(app: &AppHandle) {
     match updater.check().await {
         Ok(Some(update)) => {
             if let Some(tray) = app.tray_by_id("main-tray") {
-                let _ = tray.set_tooltip(Some(format!("Gravitask — v{} 사용 가능", update.version)));
+                let _ = tray.set_tooltip(Some(format!("Gravitask — 새 버전 v{} 사용 가능", update.version)));
             }
             // 위젯이 직접 알립니다. 트레이 메뉴는 열어 봐야 보이는데, 열어 볼
             // 이유를 모르는 사람에게는 없는 것과 같습니다.
@@ -217,7 +223,7 @@ async fn look_for_update(app: &AppHandle) {
 /// 쪽이 무엇을 봤는지 어긋나는 순간 원인을 찾을 수 없게 됩니다.
 #[tauri::command]
 async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
-    let updater = app.updater().map_err(|e| e.to_string())?;
+    let updater = updater(&app).map_err(|e| e.to_string())?;
     match updater.check().await {
         Ok(Some(update)) => Ok(Some(update.version)),
         Ok(None) => Ok(None),
@@ -231,7 +237,7 @@ async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
 /// 사용자는 고장과 구분할 수 없습니다.
 #[tauri::command]
 async fn install_update(app: AppHandle) -> Result<(), String> {
-    let updater = app.updater().map_err(|e| e.to_string())?;
+    let updater = updater(&app).map_err(|e| e.to_string())?;
     let update = updater
         .check()
         .await
@@ -297,6 +303,47 @@ fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
     result.map_err(|e| e.to_string())
 }
 
+/// 할 일과 설정을 읽고 씁니다(persist.ts). 디스크를 기다리므로 메인 스레드
+/// 밖에서 돕니다.
+#[tauri::command(async)]
+fn storage_get(
+    storage: tauri::State<'_, storage::Storage>,
+    file: String,
+    key: String,
+) -> Result<Option<serde_json::Value>, String> {
+    storage.get(&file, &key)
+}
+
+#[tauri::command(async)]
+fn storage_set(
+    storage: tauri::State<'_, storage::Storage>,
+    file: String,
+    key: String,
+    value: serde_json::Value,
+) -> Result<(), String> {
+    storage.put(&file, &key, Some(value))
+}
+
+#[tauri::command(async)]
+fn storage_delete(
+    storage: tauri::State<'_, storage::Storage>,
+    file: String,
+    key: String,
+) -> Result<(), String> {
+    storage.put(&file, &key, None)
+}
+
+/// 켤 때 깨진 파일이 있었으면 어떻게 했는지. 화면이 사용자에게 알립니다.
+#[tauri::command]
+fn storage_recovery(storage: tauri::State<'_, storage::Storage>) -> Option<storage::Recovery> {
+    let found = storage.recovered();
+    found
+        .iter()
+        .find(|(_, how)| *how == storage::Recovery::Lost)
+        .or(found.first())
+        .map(|(_, how)| *how)
+}
+
 /// 구독한 캘린더를 읽어 회차 목록으로 돌려줍니다.
 ///
 /// 지난 것을 얼마나 남길지는 프런트가 정합니다. 무한정 펴면 매주 있는 수업이
@@ -310,12 +357,17 @@ async fn fetch_calendar(
     // 주소는 여기서만 꺼냅니다. 프런트는 손잡이만 들고 있습니다.
     let url = ics::read_url(&handle)?;
     let text = ics::fetch(&url).await?;
-    let now = chrono::Utc::now();
-    Ok(ics::expand(
-        &text,
-        now - chrono::Duration::days(back_days.clamp(0, 365)),
-        now + chrono::Duration::days(ahead_days.clamp(1, 730)),
-    ))
+    // 일정이 수천 건이면 펴는 데 시간이 걸립니다. 다른 명령을 막지 않게 따로 돕니다.
+    tauri::async_runtime::spawn_blocking(move || {
+        let now = chrono::Utc::now();
+        ics::expand(
+            &text,
+            now - chrono::Duration::days(back_days.clamp(0, 365)),
+            now + chrono::Duration::days(ahead_days.clamp(1, 730)),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// 캘린더 주소를 자격 증명 저장소에 넣습니다. 성공하면 손잡이만 남습니다.
@@ -364,9 +416,9 @@ fn shift_window(
 /// 위젯은 다른 창 뒤에 깔리고 작업표시줄에도 뜨지 않습니다. 되찾을 수단이
 /// 없으면 사용자 입장에서는 앱이 사라진 것과 구분되지 않습니다.
 fn build_tray(app: &tauri::App, state: Arc<WidgetState>) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "위젯 보이기", true, None::<&str>)?;
-    let hide = MenuItem::with_id(app, "hide", "숨기기", true, None::<&str>)?;
-    let pin = CheckMenuItem::with_id(app, "pin", "맨 앞에 고정", true, false, None::<&str>)?;
+    let show = MenuItem::with_id(app, "show", "위젯 표시", true, None::<&str>)?;
+    let hide = MenuItem::with_id(app, "hide", "위젯 숨기기", true, None::<&str>)?;
+    let pin = CheckMenuItem::with_id(app, "pin", "항상 위에 표시", true, false, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?;
 
@@ -492,14 +544,27 @@ pub fn run() {
         // 할 일과 주제를 앱 데이터 폴더의 JSON 파일에 둡니다. localStorage는
         // 브라우저가 언제든 비울 수 있고 출처에 묶여 있어 사용자 데이터를
         // 맡기기에 적절하지 않습니다.
+        //
+        // setup이 아니라 플러그인으로 거는 이유는 순서입니다. 창은 setup보다
+        // 먼저 만들어지므로, 화면이 읽기 전에 파일을 확인하려면 여기여야 합니다.
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("storage")
+                .setup(|app, _| {
+                    app.manage(storage::Storage::open(app.path().app_data_dir()?));
+                    Ok(())
+                })
+                .build(),
+        )
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
                     // 누르는 순간에만 반응합니다. 떼는 것까지 받으면 두 번 열립니다.
                     if event.state() != ShortcutState::Pressed {
                         return;
+                    }
+                    if let Some(state) = app.try_state::<Arc<WidgetState>>() {
+                        state.hidden.store(false, Ordering::Relaxed);
                     }
                     if let Some(window) = app.get_webview_window("main") {
                         let _ = window.show();
@@ -519,7 +584,11 @@ pub fn run() {
             fetch_calendar,
             save_calendar_url,
             forget_calendar_url,
-            shift_window
+            shift_window,
+            storage_get,
+            storage_set,
+            storage_delete,
+            storage_recovery
         ])
         .setup(|app| {
             // 배포판에서도 남깁니다.
@@ -534,6 +603,11 @@ pub fn run() {
             let level = log::LevelFilter::Info;
             app.handle()
                 .plugin(tauri_plugin_log::Builder::default().level(level).build())?;
+
+            // 파일 확인은 로그보다 먼저 끝나 있습니다. 결과만 여기서 남깁니다.
+            for (file, how) in app.state::<storage::Storage>().recovered() {
+                log::error!("{file} 파일이 손상되어 있었습니다: {how:?}");
+            }
 
             // 캘린더 주소를 둘 파일의 자리를 알려 줍니다.
             //

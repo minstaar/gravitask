@@ -12,7 +12,7 @@ Gravitask는 할 일과 마감을 보여 주는 데스크톱 위젯입니다. **
 
 | 정보 | 용도 |
 | --- | --- |
-| 할 일, 주제, 마감, 완료 기록 | 위젯에 표시 |
+| 할 일, 주제, 마감, 완료 기록 | 위젯에 표시. 파일 손상에 대비해 같은 폴더에 백업 파일도 둡니다. |
 | 앱 설정과 창 위치 | 사용하던 상태 유지 |
 | 구독한 캘린더의 주소 | 캘린더 일정 가져오기. Windows에서는 자격 증명 관리자에, macOS에서는 앱 데이터 폴더에 저장합니다. |
 | 캘린더에서 마지막으로 가져온 일정 | 인터넷에 연결되지 않았을 때 표시 |
@@ -54,7 +54,7 @@ Gravitask is a desktop widget that shows your tasks and deadlines. **The develop
 
 The following stays on your device and is never sent to the developer:
 
-- Tasks, topics, deadlines and completion history
+- Tasks, topics, deadlines and completion history, with a backup copy in the same folder in case a file is damaged
 - App settings and window position
 - Addresses of calendars you subscribe to (in Credential Manager on Windows, in the app data folder on macOS)
 - The most recently fetched calendar events, so they can be shown offline

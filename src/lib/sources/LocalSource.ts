@@ -1,5 +1,6 @@
 import { logWarn } from '../log';
-import { readJsonStrict, reloadJson, writeJson } from '../persist';
+import { readJsonStrict, writeJson } from '../persist';
+import { serial } from '../serial';
 import type { NewTask, Task, TaskSource } from '../types';
 
 /**
@@ -27,6 +28,8 @@ export class LocalSource implements TaskSource {
   readonly completable = true;
 
   #listeners = new Set<() => void>();
+  /** 읽고 고쳐 쓰는 일을 한 번에 하나씩 */
+  #inTurn = serial();
   #cache: Task[] | null = null;
   /**
    * 저장된 목록을 실제로 읽어 왔는가.
@@ -55,7 +58,7 @@ export class LocalSource implements TaskSource {
    * 잃고 나서 아는 것보다 낫습니다.
    */
   async #fresh(): Promise<Task[]> {
-    this.#cache = (await reloadJson<Task[]>(KEY)) ?? [];
+    this.#cache = (await readJsonStrict<Task[]>(KEY)) ?? [];
     this.#loaded = true;
     return this.#cache;
   }
@@ -95,25 +98,31 @@ export class LocalSource implements TaskSource {
 
   async add(input: NewTask): Promise<Task> {
     const task: Task = { ...input, id: uid(), createdAt: Date.now(), completedAt: null };
-    await this.#write([...(await this.#fresh()), task]);
+    await this.#inTurn(async () => this.#write([...(await this.#fresh()), task]));
     return task;
   }
 
   async update(id: string, patch: Partial<Omit<Task, 'id'>>): Promise<void> {
-    const tasks = await this.#fresh();
-    await this.#write(tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+    await this.#inTurn(async () => {
+      const tasks = await this.#fresh();
+      await this.#write(tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+    });
   }
 
   async remove(id: string): Promise<void> {
-    const tasks = await this.#fresh();
-    if (!tasks.some((t) => t.id === id)) return;
-    await this.#write(tasks.filter((t) => t.id !== id));
+    await this.#inTurn(async () => {
+      const tasks = await this.#fresh();
+      if (!tasks.some((t) => t.id === id)) return;
+      await this.#write(tasks.filter((t) => t.id !== id));
+    });
   }
 
   /** 되돌리기용. 원래 id를 그대로 지킨 채 도로 넣습니다 */
   async insert(task: Task): Promise<void> {
-    const tasks = await this.#fresh();
-    if (tasks.some((t) => t.id === task.id)) return;
-    await this.#write([...tasks, task]);
+    await this.#inTurn(async () => {
+      const tasks = await this.#fresh();
+      if (tasks.some((t) => t.id === task.id)) return;
+      await this.#write([...tasks, task]);
+    });
   }
 }

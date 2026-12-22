@@ -4,16 +4,15 @@
 //! `default-src 'self'`라 바깥으로 요청을 못 보냅니다. 둘째, 비공개 캘린더
 //! 주소는 사실상 비밀번호라 웹뷰에 두지 않는 편이 낫습니다.
 //!
-//! 반복 일정은 직접 풀지 않습니다. RRULE·EXDATE·UNTIL·COUNT에 타임존까지
+//! 반복 규칙(RRULE)은 직접 풀지 않습니다. 요일과 간격과 횟수에 타임존까지
 //! 얽히면 직접 짠 코드가 조용히 틀리기 시작하는데, 조용히 틀린 마감 알림은
 //! 없느니만 못합니다.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, TimeZone, Utc};
-use chrono_tz::Tz;
-use rrule::{RRuleSet, Tz as RruleTz};
+use rrule::{RRule, Tz, Unvalidated};
 use serde::Serialize;
 
 /// 한 회차. 프런트의 Task 하나가 됩니다.
@@ -146,7 +145,7 @@ mod store {
     pub fn read(handle: &str) -> Result<String, String> {
         entry(handle)?
             .get_password()
-            .map_err(|_| "저장된 주소를 찾을 수 없습니다. 캘린더를 다시 등록해 주세요.".to_string())
+            .map_err(|_| "저장된 주소를 찾을 수 없습니다. 캘린더를 다시 연결해 주세요.".to_string())
     }
 
     pub fn forget(handle: &str) -> Result<(), String> {
@@ -234,7 +233,7 @@ mod store {
             return Ok(url);
         }
 
-        Err("저장된 주소를 찾을 수 없습니다. 캘린더를 다시 등록해 주세요.".to_string())
+        Err("저장된 주소를 찾을 수 없습니다. 캘린더를 다시 연결해 주세요.".to_string())
     }
 
     pub fn forget(handle: &str) -> Result<(), String> {
@@ -253,6 +252,13 @@ mod store {
 #[cfg(target_os = "macos")]
 pub use store::set_data_dir;
 
+/// 이보다 오래 답이 없으면 끊습니다. 끝이 없으면 응답 없는 서버 하나가 다른
+/// 캘린더의 갱신까지 앱을 끌 때까지 막습니다.
+const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// 캘린더로 보기에는 너무 큰 응답
+const MAX_BYTES: u64 = 20 * 1024 * 1024;
+
 pub async fn fetch(url: &str) -> Result<String, String> {
     // webcal://은 https로 바꿔 씁니다. 애플이 공유 링크를 그 꼴로 줍니다.
     let normalized = url
@@ -261,41 +267,55 @@ pub async fn fetch(url: &str) -> Result<String, String> {
         .replacen("webcals://", "https://", 1);
 
     if !normalized.starts_with("http://") && !normalized.starts_with("https://") {
-        return Err("주소는 https:// 또는 webcal:// 로 시작해야 합니다".to_string());
+        return Err("주소는 https:// 또는 webcal://로 시작해야 합니다".to_string());
     }
 
-    let response = reqwest::Client::new()
+    let response = reqwest::Client::builder()
+        .timeout(FETCH_TIMEOUT)
+        .build()
+        .map_err(|e| format!("연결을 준비하지 못했습니다: {e}"))?
         .get(&normalized)
         .header("User-Agent", "Gravitask")
         .send()
         .await
-        .map_err(|e| {
-            if e.is_timeout() {
-                "시간이 초과됐습니다. 연결 상태를 확인해 주세요.".to_string()
-            } else if e.is_connect() {
-                "연결하지 못했습니다. 인터넷이 끊겨 있거나 주소의 호스트가 잘못됐습니다.".to_string()
-            } else {
-                format!("가져오지 못했습니다: {e}")
-            }
-        })?;
+        .map_err(describe)?;
 
     // 무엇을 고쳐야 할지 답에 담습니다. 상태 코드만 적으면 사용자는 주소가
     // 틀린 건지 캘린더가 비공개인 건지 알 수 없고, 둘은 할 일이 전혀 다릅니다.
     let status = response.status();
     if !status.is_success() {
         return Err(match status.as_u16() {
-            404 => "주소를 찾을 수 없습니다. 공개 주소를 넣으셨다면, 그 캘린더가 '일반에게 공개'로 설정돼 있어야 합니다. 아니라면 비공개 주소를 쓰세요."
+            404 => "캘린더를 찾을 수 없습니다. 주소가 맞는지, 공개 주소라면 캘린더가 공개로 설정되어 있는지 확인해 주세요."
                 .to_string(),
-            401 | 403 => "접근이 거부됐습니다. 비공개 주소를 재설정했다면 새 주소로 바꿔야 합니다."
+            401 | 403 => "캘린더에 접근할 수 없습니다. 비공개 주소를 재설정했다면 새 주소로 다시 연결해 주세요."
                 .to_string(),
-            _ => format!("캘린더가 {status}로 답했습니다"),
+            500..=599 => format!("캘린더 서버에 문제가 있습니다. 잠시 후 다시 시도해 주세요. (오류 {})", status.as_u16()),
+            code => format!("캘린더를 불러오지 못했습니다. (오류 {code})"),
         });
     }
 
-    response
-        .text()
-        .await
-        .map_err(|e| format!("읽지 못했습니다: {e}"))
+    if response.content_length().is_some_and(|n| n > MAX_BYTES) {
+        return Err("캘린더가 너무 커서 불러올 수 없습니다.".to_string());
+    }
+
+    let text = response.text().await.map_err(describe)?;
+    // 캘린더를 보는 웹페이지 주소를 넣으면 응답은 성공인데 일정이 없습니다.
+    // 그대로 두면 연결된 것처럼 보이면서 아무것도 나타나지 않습니다.
+    if !text.contains("BEGIN:VCALENDAR") {
+        return Err("캘린더 형식이 아닙니다. 웹페이지 주소가 아니라 iCal(.ics) 주소를 넣어 주세요.".to_string());
+    }
+    Ok(text)
+}
+
+/// 화면에 보일 말. 주소는 빼고 적습니다 — 비공개 주소가 화면과 파일에 남습니다.
+fn describe(err: reqwest::Error) -> String {
+    if err.is_timeout() {
+        "응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.".to_string()
+    } else if err.is_connect() {
+        "연결하지 못했습니다. 인터넷 연결과 캘린더 주소를 확인해 주세요.".to_string()
+    } else {
+        format!("캘린더를 불러오지 못했습니다: {}", err.without_url())
+    }
 }
 
 /// 접힌 줄을 폅니다.
@@ -322,58 +342,94 @@ struct Prop {
     params: HashMap<String, String>,
 }
 
+/// 따옴표 밖에서 처음 나오는 `mark`. 매개변수 값에 `:`나 `;`가 들어올 수
+/// 있습니다(`TZID="(UTC+09:00) Seoul"`).
+fn find_unquoted(text: &str, mark: char) -> Option<usize> {
+    let mut quoted = false;
+    text.char_indices().find_map(|(i, c)| {
+        if c == '"' {
+            quoted = !quoted;
+        }
+        (c == mark && !quoted).then_some(i)
+    })
+}
+
 fn parse_prop(line: &str) -> Option<(String, Prop)> {
-    let (head, value) = line.split_once(':')?;
-    let mut parts = head.split(';');
-    let name = parts.next()?.to_uppercase();
-    let mut params = HashMap::new();
-    for p in parts {
-        if let Some((k, v)) = p.split_once('=') {
-            params.insert(k.to_uppercase(), v.trim_matches('"').to_string());
-        }
+    let colon = find_unquoted(line, ':')?;
+    let (mut head, value) = (&line[..colon], &line[colon + 1..]);
+    let mut parts = Vec::new();
+    while let Some(i) = find_unquoted(head, ';') {
+        parts.push(&head[..i]);
+        head = &head[i + 1..];
     }
-    Some((
-        name,
-        Prop {
-            value: value.to_string(),
-            params,
-        },
-    ))
+    parts.push(head);
+
+    let params = parts[1..]
+        .iter()
+        .filter_map(|p| p.split_once('='))
+        .map(|(k, v)| (k.to_uppercase(), v.trim_matches('"').to_string()))
+        .collect();
+    Some((parts[0].to_uppercase(), Prop { value: value.to_string(), params }))
 }
 
-/// DTSTART/DUE 한 줄을 시각으로 바꿉니다. 종일이면 true를 함께 돌려줍니다.
-fn to_instant(prop: &Prop) -> Option<(DateTime<Utc>, bool)> {
-    let raw = prop.value.trim();
+/// Outlook은 IANA 이름 대신 Windows 이름을 적습니다. 자주 만나는 것만 옮깁니다.
+fn iana_name(tzid: &str) -> &str {
+    match tzid {
+        "Korea Standard Time" => "Asia/Seoul",
+        "Tokyo Standard Time" => "Asia/Tokyo",
+        "China Standard Time" => "Asia/Shanghai",
+        "Taipei Standard Time" => "Asia/Taipei",
+        "Singapore Standard Time" => "Asia/Singapore",
+        "India Standard Time" => "Asia/Kolkata",
+        "GMT Standard Time" => "Europe/London",
+        "Romance Standard Time" => "Europe/Paris",
+        "W. Europe Standard Time" => "Europe/Berlin",
+        "Central Europe Standard Time" => "Europe/Budapest",
+        "Eastern Standard Time" => "America/New_York",
+        "Central Standard Time" => "America/Chicago",
+        "Mountain Standard Time" => "America/Denver",
+        "Pacific Standard Time" => "America/Los_Angeles",
+        other => other,
+    }
+}
 
-    // 날짜만 있는 형태 — 종일 일정
-    if prop.params.get("VALUE").map(|v| v.as_str()) == Some("DATE") || raw.len() == 8 {
+/// TZID가 있으면 그 시간대로, 없거나 모르는 이름이면 기기 시간대로 봅니다.
+fn zone_of(prop: &Prop) -> Tz {
+    prop.params
+        .get("TZID")
+        .and_then(|t| iana_name(t).parse::<chrono_tz::Tz>().ok())
+        .map_or(Tz::LOCAL, Tz::Tz)
+}
+
+/// 일광 절약 시간이 시작되며 건너뛴 시각이면 한 시간 뒤로 봅니다.
+fn in_zone(naive: NaiveDateTime, tz: Tz) -> Option<DateTime<Tz>> {
+    tz.from_local_datetime(&naive)
+        .earliest()
+        .or_else(|| tz.from_local_datetime(&(naive + Duration::hours(1))).earliest())
+}
+
+/// 값 하나를 시각으로 바꿉니다. 종일이면 true를 함께 돌려줍니다.
+///
+/// 시간대를 버리지 않습니다. "매주 월요일 오전 8시"를 UTC로 옮기면 일요일이
+/// 되어, 반복 규칙의 요일이 하루씩 어긋납니다.
+fn to_instant(raw: &str, tz: Tz) -> Option<(DateTime<Tz>, bool)> {
+    let raw = raw.trim();
+    if raw.len() == 8 {
         let date = NaiveDate::parse_from_str(raw, "%Y%m%d").ok()?;
-        let naive = date.and_hms_opt(ALL_DAY_HOUR, ALL_DAY_MIN, 0)?;
-        return Some((local_to_utc(naive, prop.params.get("TZID")), true));
+        return Some((in_zone(date.and_hms_opt(ALL_DAY_HOUR, ALL_DAY_MIN, 0)?, tz)?, true));
     }
-
-    // Z로 끝나면 이미 UTC
-    if let Some(stripped) = raw.strip_suffix('Z') {
-        let naive = NaiveDateTime::parse_from_str(stripped, "%Y%m%dT%H%M%S").ok()?;
-        return Some((Utc.from_utc_datetime(&naive), false));
-    }
-
+    let (raw, tz) = match raw.strip_suffix('Z') {
+        Some(utc) => (utc, Tz::UTC),
+        None => (raw, tz),
+    };
     let naive = NaiveDateTime::parse_from_str(raw, "%Y%m%dT%H%M%S").ok()?;
-    Some((local_to_utc(naive, prop.params.get("TZID")), false))
+    Some((in_zone(naive, tz)?, false))
 }
 
-/// TZID가 있으면 그 시간대로, 없으면 기기 시간대로 봅니다.
-fn local_to_utc(naive: NaiveDateTime, tzid: Option<&String>) -> DateTime<Utc> {
-    if let Some(tz) = tzid.and_then(|t| t.parse::<Tz>().ok()) {
-        if let Some(dt) = tz.from_local_datetime(&naive).single() {
-            return dt.with_timezone(&Utc);
-        }
-    }
-    chrono::Local
-        .from_local_datetime(&naive)
-        .single()
-        .map(|dt| dt.with_timezone(&Utc))
-        .unwrap_or_else(|| Utc.from_utc_datetime(&naive))
+/// 쉼표로 늘어놓은 시각들(EXDATE, RDATE)
+fn to_instants(prop: &Prop) -> impl Iterator<Item = (DateTime<Tz>, bool)> + '_ {
+    let tz = zone_of(prop);
+    prop.value.split(',').filter_map(move |raw| to_instant(raw, tz))
 }
 
 /// VEVENT 하나를 모은 것
@@ -381,10 +437,19 @@ fn local_to_utc(naive: NaiveDateTime, tzid: Option<&String>) -> DateTime<Utc> {
 struct Event {
     uid: Option<String>,
     summary: Option<String>,
-    start: Option<(DateTime<Utc>, bool)>,
-    due: Option<(DateTime<Utc>, bool)>,
-    rrule_lines: Vec<String>,
+    start: Option<(DateTime<Tz>, bool)>,
+    rules: Vec<String>,
+    extra: Vec<DateTime<Tz>>,
+    skipped: Vec<(DateTime<Tz>, bool)>,
+    /// 반복 중 한 회차만 고친 것이면, 원래 그 회차의 시각
+    replaces: Option<(DateTime<Tz>, bool)>,
     cancelled: bool,
+}
+
+impl Event {
+    fn repeating(&self) -> bool {
+        !self.rules.is_empty() || !self.extra.is_empty()
+    }
 }
 
 /// 텍스트를 회차 목록으로 폅니다.
@@ -402,136 +467,188 @@ pub fn expand_at(
     to: DateTime<Utc>,
     now: DateTime<Utc>,
 ) -> Vec<Occurrence> {
-    let unfolded = unfold(text);
-    let mut out = Vec::new();
+    // UID가 같은 것끼리 모읍니다. 한 회차만 옮기거나 지우면 캘린더는 계열을
+    // 고치는 대신 같은 UID로 한 건을 더 보냅니다.
+    let mut series: BTreeMap<String, Vec<Event>> = BTreeMap::new();
     let mut current: Option<Event> = None;
+    // VEVENT 안의 VALARM에도 SUMMARY가 있습니다. 그것이 제목을 덮으면 안 됩니다.
+    let mut nested = 0;
 
-    for line in unfolded.lines() {
+    for line in unfold(text).lines() {
         let line = line.trim_end();
-        if line.eq_ignore_ascii_case("BEGIN:VEVENT") {
-            current = Some(Event::default());
-            continue;
-        }
-        if line.eq_ignore_ascii_case("END:VEVENT") {
-            if let Some(event) = current.take() {
-                collect(event, from, to, now, &mut out);
-            }
-            continue;
-        }
-
-        let Some(event) = current.as_mut() else { continue };
         let Some((name, prop)) = parse_prop(line) else { continue };
 
-        match name.as_str() {
-            "UID" => event.uid = Some(prop.value.clone()),
-            "SUMMARY" => event.summary = Some(unescape(&prop.value)),
-            "DTSTART" => event.start = to_instant(&prop),
-            "DUE" => event.due = to_instant(&prop),
-            "STATUS" => event.cancelled = prop.value.eq_ignore_ascii_case("CANCELLED"),
-            "RRULE" | "EXDATE" | "RDATE" => {
-                event.rrule_lines.push(line.to_string());
+        if name == "BEGIN" {
+            if current.is_some() {
+                nested += 1;
+            } else if prop.value.eq_ignore_ascii_case("VEVENT") {
+                current = Some(Event::default());
             }
+            continue;
+        }
+        if name == "END" {
+            if nested > 0 {
+                nested -= 1;
+            } else if let Some(mut event) = current.take() {
+                if let Some(uid) = event.uid.take() {
+                    series.entry(uid).or_default().push(event);
+                }
+            }
+            continue;
+        }
+
+        let Some(event) = current.as_mut().filter(|_| nested == 0) else { continue };
+        match name.as_str() {
+            "UID" => event.uid = Some(prop.value),
+            "SUMMARY" => event.summary = Some(unescape(&prop.value)),
+            "DTSTART" => event.start = to_instant(&prop.value, zone_of(&prop)),
+            "RECURRENCE-ID" => event.replaces = to_instant(&prop.value, zone_of(&prop)),
+            "STATUS" => event.cancelled = prop.value.eq_ignore_ascii_case("CANCELLED"),
+            "RRULE" => event.rules.push(prop.value),
+            "RDATE" => event.extra.extend(to_instants(&prop).map(|(at, _)| at)),
+            "EXDATE" => event.skipped.extend(to_instants(&prop)),
             _ => {}
         }
     }
 
+    let mut out = Vec::new();
+    for (uid, events) in series {
+        collect(&uid, &events, from, to, now, &mut out);
+    }
     out.sort_by_key(|o| o.due);
     out
 }
 
 /// `\,` `\n` 같은 이스케이프를 되돌립니다
 fn unescape(value: &str) -> String {
-    value
-        .replace("\\n", " ")
-        .replace("\\N", " ")
-        .replace("\\,", ",")
-        .replace("\\;", ";")
-        .replace("\\\\", "\\")
-        .trim()
-        .to_string()
+    let mut out = String::with_capacity(value.len());
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => match chars.next() {
+                Some('n' | 'N') => out.push(' '),
+                Some(other) => out.push(other),
+                None => {}
+            },
+            _ => out.push(c),
+        }
+    }
+    out.trim().to_string()
 }
 
+/// UID가 같은 일정들을 회차로 폅니다.
 fn collect(
-    event: Event,
+    uid: &str,
+    events: &[Event],
     from: DateTime<Utc>,
     to: DateTime<Utc>,
     now: DateTime<Utc>,
     out: &mut Vec<Occurrence>,
 ) {
-    if event.cancelled {
-        return;
+    let replaced: Vec<_> = events.iter().filter_map(|e| e.replaces).collect();
+    let in_series = !replaced.is_empty() || events.iter().any(Event::repeating);
+
+    let mut found = Vec::new();
+    // 한 회차만 고친 쪽을 먼저 담습니다. 같은 시각이 겹치면 그쪽이 맞습니다.
+    let (changed, masters): (Vec<&Event>, Vec<&Event>) =
+        events.iter().filter(|e| !e.cancelled).partition(|e| e.replaces.is_some());
+    for event in changed.into_iter().chain(masters) {
+        // 마감은 일정이 시작되는 순간입니다(ALL_DAY_HOUR의 설명 참고).
+        let Some((start, all_day)) = event.start else { continue };
+        let starts = if event.repeating() && event.replaces.is_none() {
+            let mut starts = occurrences(event, start, from, to);
+            starts.retain(|at| !excluded(at, &event.skipped) && !excluded(at, &replaced));
+            starts
+        } else {
+            vec![start]
+        };
+        let title = match event.summary.as_deref() {
+            None | Some("") => "(제목 없음)",
+            Some(title) => title,
+        };
+        found.extend(starts.into_iter().map(|at| (at.with_timezone(&Utc), title, all_day)));
     }
-    let Some(uid) = event.uid else { return };
-    // DUE(VTODO)가 있으면 그쪽이 마감입니다. 없으면 시작 시각을 마감으로 봅니다 —
-    // 수업이나 미팅은 시작이 곧 마감입니다.
-    let Some((anchor, all_day)) = event.due.or(event.start) else {
-        return;
-    };
-    let title = event.summary.unwrap_or_else(|| "(제목 없음)".to_string());
-
-
-
-    let repeating = !event.rrule_lines.is_empty();
-    let mut starts = if repeating {
-        expand_rrule(&event.rrule_lines, anchor, to)
-    } else {
-        vec![anchor]
-    };
-    starts.sort();
+    found.sort_by_key(|(at, ..)| *at);
 
     // 반복 일정은 앞으로 올 것 중 몇 개만 남깁니다. 지난 회차는 그대로 두는데,
     // 놓친 수업은 개수가 아니라 창(from)이 이미 제한하고 있습니다.
-    if repeating {
-        let mut upcoming = 0;
-        starts.retain(|start| {
-            if *start < now {
-                return true;
-            }
-            upcoming += 1;
-            upcoming <= MAX_UPCOMING_PER_SERIES
-        });
-    }
-
-    for start in starts {
-        if start < from || start > to {
+    let mut upcoming = 0;
+    let mut seen = HashSet::new();
+    for (at, title, all_day) in found {
+        if at < from || at > to || !seen.insert(at) {
             continue;
         }
+        if in_series && at >= now {
+            upcoming += 1;
+            if upcoming > MAX_UPCOMING_PER_SERIES {
+                break;
+            }
+        }
         out.push(Occurrence {
-            uid: uid.clone(),
-            occurrence_key: format!("{uid}@{}", start.timestamp_millis()),
-            title: title.clone(),
-            due: start.timestamp_millis(),
+            uid: uid.to_string(),
+            occurrence_key: format!("{uid}@{}", at.timestamp_millis()),
+            title: title.to_string(),
+            due: at.timestamp_millis(),
             all_day,
         });
     }
 }
 
-/// 반복을 펴는 일은 rrule 크레이트에 맡깁니다.
-fn expand_rrule(lines: &[String], anchor: DateTime<Utc>, to: DateTime<Utc>) -> Vec<DateTime<Utc>> {
-    let dtstart = format!("DTSTART:{}", anchor.format("%Y%m%dT%H%M%SZ"));
-    let source = std::iter::once(dtstart)
-        .chain(lines.iter().cloned())
-        .collect::<Vec<_>>()
-        .join("\n");
-
-    match source.parse::<RRuleSet>() {
-        Ok(set) => {
-            // rrule은 제 시간대 타입을 씁니다. 둘 다 UTC라 값은 그대로입니다.
-            let lo = (anchor - Duration::days(1)).with_timezone(&RruleTz::UTC);
-            let hi = to.with_timezone(&RruleTz::UTC);
-            // 상한을 둡니다. UNTIL도 COUNT도 없는 규칙은 무한히 펴집니다.
-            let result = set.after(lo).before(hi).all(500);
-            result
-                .dates
-                .into_iter()
-                .map(|d| d.with_timezone(&Utc))
-                .collect()
+/// 제외 목록에 있는 회차인지. 날짜로만 적힌 것은 그날 전체를 뜻합니다.
+fn excluded(at: &DateTime<Tz>, list: &[(DateTime<Tz>, bool)]) -> bool {
+    list.iter().any(|(skip, whole_day)| {
+        if *whole_day {
+            skip.date_naive() == at.date_naive()
+        } else {
+            skip == at
         }
-        Err(err) => {
-            log::warn!("반복 규칙을 읽지 못해 첫 회차만 씁니다: {err}");
-            vec![anchor]
+    })
+}
+
+/// 규칙 하나를 펴며 들여다볼 회차 수. 매일 반복이면 50년이 넘습니다.
+const MAX_STEPS: usize = 20_000;
+
+/// 반복을 펴는 일은 rrule 크레이트에 맡깁니다.
+fn occurrences(
+    event: &Event,
+    start: DateTime<Tz>,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> Vec<DateTime<Tz>> {
+    let mut out = event.extra.clone();
+    if event.rules.is_empty() {
+        out.push(start);
+    }
+
+    for rule in &event.rules {
+        // 끝나는 날은 떼어 내 직접 봅니다. 크레이트는 날짜로만 적힌 UNTIL이나
+        // 시작과 시간대가 다른 UNTIL을 오류로 치는데, 실제 캘린더에는 흔합니다.
+        let (until, rest): (Vec<&str>, Vec<&str>) =
+            rule.split(';').partition(|p| p.to_ascii_uppercase().starts_with("UNTIL="));
+        let until = until
+            .first()
+            .and_then(|p| to_instant(&p[6..], start.timezone()))
+            .map(|(at, _)| at);
+
+        let set = rest
+            .join(";")
+            .parse::<RRule<Unvalidated>>()
+            .and_then(|rule| rule.build(start));
+        match set {
+            Ok(set) => out.extend(
+                set.limit()
+                    .into_iter()
+                    .take(MAX_STEPS)
+                    .take_while(|at| *at <= to && until.is_none_or(|end| *at <= end))
+                    .filter(|at| *at >= from),
+            ),
+            Err(err) => {
+                log::warn!("반복 규칙을 읽지 못해 첫 회차만 씁니다: {err}");
+                out.push(start);
+            }
         }
     }
+    out
 }
 
 #[cfg(test)]
@@ -664,5 +781,115 @@ END:VCALENDAR\r\n";
         let folded = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nSUMMARY:아주 긴 제\r\n 목입니다\r\nDTSTART:20260820T090000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
         let all = expand(folded, at("2026-08-01T00:00:00Z"), at("2026-10-01T00:00:00Z"));
         assert_eq!(all[0].title, "아주 긴 제목입니다");
+    }
+
+    /// 한국 시각 기준 회차 목록. `now`는 2026-12-22(화) 정오입니다.
+    fn seoul(events: &str) -> Vec<String> {
+        let now = at("2026-12-22T03:00:00Z");
+        let text = format!("BEGIN:VCALENDAR\n{events}\nEND:VCALENDAR\n");
+        expand_at(&text, now - Duration::days(7), now + Duration::days(120), now)
+            .iter()
+            .map(|o| {
+                let due = chrono_tz::Asia::Seoul.timestamp_millis_opt(o.due).unwrap();
+                format!("{} {}", due.format("%m/%d %H:%M"), o.title)
+            })
+            .collect()
+    }
+
+    fn event(body: &str) -> String {
+        format!("BEGIN:VEVENT\nUID:x\nSUMMARY:일정\n{body}\nEND:VEVENT")
+    }
+
+    #[test]
+    fn 오전_9시_이전_반복도_요일과_날짜가_맞다() {
+        let weekly = event("DTSTART;TZID=Asia/Seoul:20261207T080000\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE");
+        assert_eq!(
+            seoul(&weekly),
+            ["12/16 08:00 일정", "12/21 08:00 일정", "12/23 08:00 일정", "12/28 08:00 일정"]
+        );
+        let monthly = event("DTSTART;TZID=Asia/Seoul:20261201T080000\nRRULE:FREQ=MONTHLY;BYMONTHDAY=1");
+        assert_eq!(seoul(&monthly), ["01/01 08:00 일정", "02/01 08:00 일정"]);
+    }
+
+    #[test]
+    fn 오래전에_시작한_매일_반복도_오늘까지_이어진다() {
+        let daily = event("DTSTART;TZID=Asia/Seoul:20200101T130000\nRRULE:FREQ=DAILY");
+        let all = seoul(&daily);
+        assert_eq!(all.last().unwrap(), "12/23 13:00 일정");
+        assert_eq!(all.len(), 9);
+    }
+
+    #[test]
+    fn 제외한_날은_날짜로_적혀도_빠진다() {
+        let dates = event("DTSTART;TZID=Asia/Seoul:20261202T100000\nRRULE:FREQ=WEEKLY\nEXDATE;VALUE=DATE:20261216,20261223");
+        assert_eq!(seoul(&dates), ["12/30 10:00 일정", "01/06 10:00 일정"]);
+        let times = event("DTSTART;TZID=Asia/Seoul:20261202T100000\nRRULE:FREQ=WEEKLY\nEXDATE;TZID=Asia/Seoul:20261223T100000\nEXDATE:20261230T010000Z");
+        assert_eq!(seoul(&times), ["12/16 10:00 일정", "01/06 10:00 일정", "01/13 10:00 일정"]);
+    }
+
+    #[test]
+    fn 한_회차만_옮기거나_지우면_원래_자리는_비운다() {
+        let master = event("DTSTART;TZID=Asia/Seoul:20261202T100000\nRRULE:FREQ=WEEKLY");
+        let one = |rest: &str| {
+            format!("{master}\nBEGIN:VEVENT\nUID:x\nSUMMARY:변경\nRECURRENCE-ID;TZID=Asia/Seoul:20261223T100000\n{rest}\nEND:VEVENT")
+        };
+        assert_eq!(
+            seoul(&one("DTSTART;TZID=Asia/Seoul:20261224T150000")),
+            ["12/16 10:00 일정", "12/24 15:00 변경", "12/30 10:00 일정"]
+        );
+        assert_eq!(
+            seoul(&one("DTSTART;TZID=Asia/Seoul:20261223T100000")),
+            ["12/16 10:00 일정", "12/23 10:00 변경", "12/30 10:00 일정"]
+        );
+        assert_eq!(
+            seoul(&one("DTSTART;TZID=Asia/Seoul:20261223T100000\nSTATUS:CANCELLED")),
+            ["12/16 10:00 일정", "12/30 10:00 일정", "01/06 10:00 일정"]
+        );
+    }
+
+    #[test]
+    fn 끝나는_날을_어떤_꼴로_적어도_지킨다() {
+        for until in ["20261223", "20261223T145959Z", "20261223T235959"] {
+            let rule = event(&format!("DTSTART;TZID=Asia/Seoul:20261202T100000\nRRULE:FREQ=WEEKLY;UNTIL={until}"));
+            assert_eq!(seoul(&rule), ["12/16 10:00 일정", "12/23 10:00 일정"], "{until}");
+        }
+    }
+
+    #[test]
+    fn 알림의_제목이_일정_제목을_덮지_않는다() {
+        let alarm = event("DTSTART:20261224T030000Z\nBEGIN:VALARM\nSUMMARY:Alarm\nEND:VALARM");
+        assert_eq!(seoul(&alarm), ["12/24 12:00 일정"]);
+    }
+
+    #[test]
+    fn 여러_꼴의_시간대를_읽는다() {
+        for (tz, want) in [
+            ("Korea Standard Time", "12/24 10:00 일정"),
+            ("Pacific Standard Time", "12/25 03:00 일정"),
+            ("America/New_York", "12/25 00:00 일정"),
+        ] {
+            assert_eq!(seoul(&event(&format!("DTSTART;TZID={tz}:20261224T100000"))), [want], "{tz}");
+        }
+        assert_eq!(seoul(&event("DTSTART;TZID=\"(UTC+09:00) Seoul\":20261224T100000")).len(), 1);
+    }
+
+    #[test]
+    fn 망가진_내용에도_멈추지_않는다() {
+        for body in [
+            "DTSTART:2026133",
+            "DTSTART:날짜아님",
+            "DTSTART;VALUE=DATE:가나다",
+            "DTSTART:20260101T000000Z\nRRULE:FREQ=SECONDLY",
+            "DTSTART:20260101T000000Z\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30",
+            "DTSTART:20260101T000000Z\nRRULE:UNTIL=",
+            "DTSTART:20260101T000000Z\nRRULE:엉터리",
+        ] {
+            seoul(&event(body));
+        }
+    }
+
+    #[test]
+    fn 이스케이프를_차례대로_푼다() {
+        assert_eq!(unescape(r"C:\\new\, 회의\n2부"), r"C:\new, 회의 2부");
     }
 }

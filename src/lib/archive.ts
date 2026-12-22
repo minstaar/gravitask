@@ -1,4 +1,5 @@
 import { ARCHIVE_FILE, readJsonStrict, writeJson } from './persist';
+import { serial } from './serial';
 import type { ArchivedTask, Task } from './types';
 
 /**
@@ -14,6 +15,7 @@ import type { ArchivedTask, Task } from './types';
 const KEY = 'reminder-widget:archive:v1';
 
 let cache: ArchivedTask[] | null = null;
+const inTurn = serial();
 
 // 읽기에 실패하면 던집니다. 여기서 '기록이 없다'로 넘어가면 다음 완료가
 // 지난 기록을 통째로 덮어씁니다.
@@ -23,8 +25,9 @@ async function read(): Promise<ArchivedTask[]> {
 }
 
 async function write(entries: ArchivedTask[]): Promise<void> {
-  cache = entries;
+  // 쓰기에 성공한 뒤에 바꿉니다. 거꾸로면 실패한 기록이 다음 저장에 섞입니다.
   await writeJson(KEY, entries, ARCHIVE_FILE);
+  cache = entries;
 }
 
 /** 완료 순. 마지막이 가장 최근입니다 */
@@ -38,10 +41,9 @@ export async function listArchive(): Promise<ArchivedTask[]> {
 }
 
 export async function archiveTask(entry: ArchivedTask): Promise<void> {
-  const entries = await read();
   // 같은 id가 이미 있으면 최신 기록으로 갈아 끼웁니다. 완료 → 되돌리기 →
   // 다시 완료를 반복해도 기록이 불어나지 않아야 합니다.
-  await write([...entries.filter((e) => e.id !== entry.id), entry]);
+  await inTurn(async () => write([...(await read()).filter((e) => e.id !== entry.id), entry]));
 }
 
 export async function findArchived(id: string): Promise<ArchivedTask | null> {
@@ -49,9 +51,11 @@ export async function findArchived(id: string): Promise<ArchivedTask | null> {
 }
 
 export async function dropArchived(id: string): Promise<void> {
-  const entries = await read();
-  if (!entries.some((e) => e.id === id)) return;
-  await write(entries.filter((e) => e.id !== id));
+  await inTurn(async () => {
+    const entries = await read();
+    if (!entries.some((e) => e.id === id)) return;
+    await write(entries.filter((e) => e.id !== id));
+  });
 }
 
 /**
@@ -63,9 +67,11 @@ export async function dropArchived(id: string): Promise<void> {
  * 안 됩니다.
  */
 export async function pruneArchive(liveIds: Set<string>): Promise<void> {
-  const entries = await read();
-  const kept = entries.filter((e) => !liveIds.has(e.id));
-  if (kept.length !== entries.length) await write(kept);
+  await inTurn(async () => {
+    const entries = await read();
+    const kept = entries.filter((e) => !liveIds.has(e.id));
+    if (kept.length !== entries.length) await write(kept);
+  });
 }
 
 /** 기록에서 할 일만 꺼냅니다. 주제 이름 스냅샷은 기록 쪽에 남습니다 */

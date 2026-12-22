@@ -104,8 +104,8 @@
   {#if readOnly}
     <!-- 메뉴를 아예 열지 않으면 사용자는 고장으로 읽습니다. 못 하는 이유를
          말하고, 어디로 가야 하는지까지 말합니다. -->
-    <p class="why">구독한 일정이라<br />여기서는 고칠 수 없습니다</p>
-    <p class="why sub">원본 캘린더에서 고쳐 주세요</p>
+    <p class="why">캘린더에서 가져온 일정은<br />여기서 수정할 수 없습니다</p>
+    <p class="why sub">원본 캘린더에서 수정해 주세요</p>
   {:else}
     <button role="menuitem" onclick={() => onEdit(task)}>수정</button>
     <!-- 확인을 받지 않습니다. 완료와 같은 자리에서 같은 Ctrl+Z로 돌아옵니다 —
@@ -114,10 +114,10 @@
     {#if repeating}
       <!-- 완료와도 삭제와도 다릅니다. 한 것으로 치지 않으니 기록에 남지 않고,
            계열은 그대로 살아 다음 회차로 굴러갑니다. 이번 주 휴강이 이것입니다. -->
-      <button role="menuitem" onclick={() => onSkip(task)}>이번 회차 건너뛰기</button>
+      <button role="menuitem" onclick={() => onSkip(task)}>이번만 건너뛰기</button>
       <!-- 지우기와 다릅니다. 아직 안 한 이번 회차는 그대로 남고, 다음 회차만
            오지 않습니다. 그래서 '반복'을 끝낸다고 적습니다 — '할 일'이 아니라. -->
-      <button role="menuitem" onclick={() => onEndRepeat(task)}>반복 끝내기</button>
+      <button role="menuitem" onclick={() => onEndRepeat(task)}>반복 종료</button>
     {/if}
   {/if}
 </div>

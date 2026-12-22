@@ -161,7 +161,7 @@
 
   /** 화면에는 안 적지만 읽어 주기는 해야 하는 구역 이름 */
   const zoneLabel = (zone: string) =>
-    zone === 'overdue' ? '기한 지남' : zone === 'runway' ? '24시간 안쪽' : '예정';
+    zone === 'overdue' ? '기한 지남' : zone === 'runway' ? '24시간 이내' : '예정';
   const roomRight = (i: number) => width - L.gutter - laneOffset(i);
   /**
    * 왼쪽으로는 눈금 여백까지 갈 수 있습니다.

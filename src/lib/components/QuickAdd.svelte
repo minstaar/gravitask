@@ -552,7 +552,7 @@
       autocomplete="off"
     />
 
-    <button type="submit" class="submit" disabled={!ready}>{editing ? '수정' : '추가'}</button>
+    <button type="submit" class="submit" disabled={!ready}>{editing ? '저장' : '추가'}</button>
   </div>
 
   <!-- 날짜·시각도 직접 그립니다. 네이티브 입력은 달력과 목록 모양을 OS가
@@ -593,7 +593,7 @@
       </button>
 
       {#if dateOpen}
-        <div class="sheet cal" role="dialog" aria-label="마감 날짜 고르기" bind:this={openSheet}>
+        <div class="sheet cal" role="dialog" aria-label="마감 날짜 선택" bind:this={openSheet}>
           <div class="quick">
             <button type="button" onclick={() => shiftDays(0)}>오늘</button>
             <button type="button" onclick={() => shiftDays(1)}>내일</button>
@@ -646,7 +646,7 @@
       </button>
 
       {#if timeOpen}
-        <div class="sheet times" role="dialog" aria-label="마감 시각 고르기" bind:this={openSheet}>
+        <div class="sheet times" role="dialog" aria-label="마감 시간 선택" bind:this={openSheet}>
           <div class="quick">
             {#each QUICK_TIMES as t (t)}
               <button type="button" onclick={() => pickTime(t)}>{t}</button>
@@ -729,7 +729,7 @@
       </button>
 
       {#if repeatOpen}
-        <div class="sheet rep" role="dialog" aria-label="반복 고르기" bind:this={openSheet}>
+        <div class="sheet rep" role="dialog" aria-label="반복 선택" bind:this={openSheet}>
           <div class="quick">
             <!-- '안 함'이 첫 자리입니다. 나가는 문은 들어온 자리와 같은 줄에
                  있어야 찾지 않고 누를 수 있습니다. -->
@@ -804,7 +804,7 @@
                 여기 남길 것은 칩이 말하지 못하는 하나뿐입니다 — 나가는 문이
                 어디 있는가. 그건 무엇을 고르든 같으니 바뀔 이유가 없습니다.
               -->
-              <p class="note">카드를 우클릭해 반복을 끝낼 수 있습니다.</p>
+              <p class="note">카드를 우클릭하면 반복을 종료할 수 있습니다.</p>
             </div>
           {/if}
 
@@ -820,10 +820,10 @@
       읽은 자리에 그대로 적습니다.
     -->
     {#if needsTitle}
-      <span class="hint warn">할 일 이름을 함께 적어 주세요</span>
+      <span class="hint warn">할 일 이름을 입력해 주세요</span>
     {:else if parsed.dateText || parsed.timeText || parsed.repeatText}
       <span class="hint">
-        “{[parsed.repeatText, parsed.dateText, parsed.timeText].filter(Boolean).join(' ')}”에서 읽음
+        “{[parsed.repeatText, parsed.dateText, parsed.timeText].filter(Boolean).join(' ')}” 인식됨
       </span>
     {/if}
   </div>

@@ -6,6 +6,8 @@
  * 여기서는 커맨드를 부르기만 합니다.
  */
 
+import { isMac } from './platform';
+
 const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 export const UPDATE_PROGRESS = 'gravitask://update-progress';
@@ -37,6 +39,27 @@ export async function checkUpdate(): Promise<string | null> {
 /** 성공하면 앱이 다시 시작하므로 이 함수는 돌아오지 않습니다 */
 export async function installUpdate(): Promise<void> {
   await call('install_update');
+}
+
+/**
+ * 업데이트가 안 된 이유를 사용자가 할 수 있는 말로 옮깁니다.
+ *
+ * "Read-only file system (os error 30)"은 개발자에게만 뜻이 있습니다. 받는
+ * 사람에게 필요한 것은 무엇이 잘못됐는지가 아니라 무엇을 하면 되는지입니다.
+ *
+ * 못 알아본 사유는 그대로 보여 줍니다. 읽는 사람이 뜻을 모르더라도 전해 줄
+ * 수는 있고, 그게 우리가 원인에 닿는 유일한 길입니다.
+ */
+export function explainUpdateError(reason: string): string {
+  if (/error sending request|timed? ?out|dns|connect/i.test(reason))
+    return '업데이트 서버에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.';
+  if (/read-only|permission|denied|os error (5|13|30)\b/i.test(reason))
+    return isMac
+      ? '앱을 바꿀 권한이 없습니다. 응용 프로그램 폴더로 옮긴 뒤 다시 시도해 주세요.'
+      : '앱을 바꿀 권한이 없습니다. 최신 설치 파일을 내려받아 다시 설치해 주세요.';
+  if (/signature|verify|minisign/i.test(reason))
+    return '다운로드한 파일을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+  return reason;
 }
 
 /** 내려받는 동안 진행률(0~100)을 흘려보냅니다. 해제 함수를 반환 */

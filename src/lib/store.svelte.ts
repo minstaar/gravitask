@@ -6,10 +6,12 @@ import {
   CALENDAR_CACHE_FILE,
   migrateFromLocalStorage,
   readJson,
+  readJsonStrict,
   removeJson,
   writeJson,
 } from './persist';
 import { rollRepeat } from './repeat';
+import { serial } from './serial';
 import { theme } from './theme';
 import { IcsSource } from './sources/IcsSource';
 import { LocalSource } from './sources/LocalSource';
@@ -81,7 +83,14 @@ function attach(sub: Subscription): IcsSource {
 
 /** 받아 온 뒤 상태를 화면과 파일에 반영합니다 */
 async function syncOne(sub: Subscription): Promise<void> {
+  // 받아 오는 데 몇 초가 걸립니다. 그 사이 연결을 해제했으면 되살리지 않습니다.
+  const connected = () => calendars.list.some((c) => c.id === sub.id);
+  if (!connected()) return;
   const after = await attach(sub).sync();
+  if (!connected()) {
+    await removeJson(sub.id, CALENDAR_CACHE_FILE);
+    return;
+  }
   calendars.list = calendars.list.map((c) => (c.id === after.id ? after : c));
   await saveSubscriptions(calendars.list);
   await refresh();
@@ -105,7 +114,7 @@ export async function syncCalendars(): Promise<void> {
 const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 async function command(name: string, args: Record<string, unknown>): Promise<void> {
-  if (!inTauri) throw new Error('앱에서만 캘린더를 등록할 수 있습니다');
+  if (!inTauri) throw new Error('앱에서만 캘린더를 연결할 수 있습니다');
   const { invoke } = await import('@tauri-apps/api/core');
   await invoke(name, args);
 }
@@ -299,14 +308,6 @@ export const undo = $state({ stack: [] as UndoEntry[] });
 export async function init(): Promise<void> {
   await migrateFromLocalStorage([TASK_KEY, CAT_KEY, SEED_KEY, ZOOM_KEY, PER_PAGE_KEY]);
   await refresh();
-
-  // 이 세션이 무엇을 읽고 시작했는지 남깁니다. 화면과 파일이 갈라졌을 때
-  // 이 한 줄이 있고 없고가 하루 차이였습니다.
-  logInfo(
-    `시작: 주제 ${store.categories.map((c) => c.name).join('/')} | 할 일 ${
-      store.tasks.filter((t) => t.sourceId === undefined).length
-    }건 | 구독 ${calendars.list.length}개`
-  );
   await drainCompleted();
   await pruneArchive(new Set(store.tasks.map((t) => t.id)));
 
@@ -318,6 +319,14 @@ export async function init(): Promise<void> {
   else setZoom(pickZoomForScreen());
 
   calendars.list = await migrateCalendarUrls(await loadSubscriptions());
+
+  // 이 세션이 무엇을 읽고 시작했는지 남깁니다. 화면과 파일이 갈라졌을 때
+  // 이 한 줄이 있고 없고가 하루 차이였습니다.
+  logInfo(
+    `시작: 주제 ${store.categories.map((c) => c.name).join('/')} | 할 일 ${
+      store.tasks.length
+    }건 | 구독 ${calendars.list.length}개`
+  );
 
   // 붙이면서 지난 실행에서 받아 둔 일정을 되살리고, 그것까지 담아 한 번 더
   // 훑습니다. 위의 refresh는 캘린더 소스가 아직 붙기 전이라 로컬 할 일만
@@ -480,18 +489,31 @@ async function adoptOrphans(loaded: boolean): Promise<boolean> {
   return true;
 }
 
-export async function refresh(): Promise<void> {
+const inTurn = serial();
+
+/** 겹치면 먼저 읽기 시작한 쪽이 나중에 끝나 예전 목록으로 되돌릴 수 있습니다 */
+export function refresh(): Promise<void> {
+  return inTurn(readAll);
+}
+
+async function readAll(): Promise<void> {
   const saved = await readJson<Category[]>(CAT_KEY);
   const loaded = Boolean(saved && saved.length > 0);
   if (loaded) store.categories = saved!;
   await adoptOrphans(loaded);
+
+  // 구독 일정은 고쳐 쓸 수 없으니, 주제가 없어졌으면 보여 줄 자리만 옮깁니다.
+  const known = new Set(store.categories.map((c) => c.id));
+  const home = store.categories[0]?.id;
+  const housed = (t: Task): Task =>
+    loaded && home && !known.has(t.categoryId) ? { ...t, categoryId: home } : t;
 
   const overlay = await loadOverlay();
   const lists = await Promise.all(
     [...sources.values()].map(async (src) => {
       const items = await src.list();
       if (src.writable) return items;
-      return items.filter((t) => !overlay[overlayKey(occurrenceOf(t))]);
+      return items.filter((t) => !overlay[overlayKey(occurrenceOf(t))]).map(housed);
     })
   );
   store.tasks = lists.flat();
@@ -499,7 +521,8 @@ export async function refresh(): Promise<void> {
 
 /** 예시 항목을 한 번만 넣기 위한 표시 */
 export async function wasSeeded(): Promise<boolean> {
-  return (await readJson<boolean>(SEED_KEY)) === true;
+  // 못 읽었으면 던집니다. '아직'으로 읽으면 쓰던 사람에게 예시가 쏟아집니다.
+  return (await readJsonStrict<boolean>(SEED_KEY)) === true;
 }
 
 export async function markSeeded(): Promise<void> {
@@ -705,7 +728,10 @@ export async function updateTask(
   id: string,
   patch: Partial<Omit<Task, 'id'>>
 ): Promise<void> {
+  const before = store.tasks.find((t) => t.id === id);
   await source.update?.(id, patch);
+  // 마감이 바뀌었으면 알림도 새로 받아야 합니다.
+  if (patch.due !== undefined && patch.due !== before?.due) await forgetTask(id);
   await refresh();
 }
 
@@ -845,6 +871,8 @@ export function moveCategory(id: string, delta: number): void {
  */
 export function removeCategory(id: string): boolean {
   if (store.tasks.some((t) => t.categoryId === id)) return false;
+  // 지금 일정이 없는 캘린더도 다음 갱신에 일정을 가져올 수 있습니다.
+  if (calendars.list.some((c) => c.categoryId === id)) return false;
   if (store.categories.length <= 1) return false;
   saveCategories(store.categories.filter((c) => c.id !== id));
   return true;

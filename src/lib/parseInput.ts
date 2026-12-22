@@ -118,24 +118,34 @@ function lastDayOfMonth(d: Date): Date {
 function resolveMonthDay(base: Date, month: number, day: number): Date | null {
   if (month < 1 || month > 12 || day < 1 || day > 31) return null;
   const today = startOfDay(base);
-  let y = today.getFullYear();
-  let d = new Date(y, month - 1, day);
-  if (d.getMonth() !== month - 1) return null; // 2월 30일 같은 날짜
-  if (d < today) d = new Date(++y, month - 1, day);
-  return d;
+  const y = today.getFullYear();
+  const d = exactDate(y, month, day);
+  return d && d < today ? exactDate(y + 1, month, day) : d;
 }
 
-/** 일만 주어졌을 때 — 이미 지났으면 다음 달로 */
-function resolveDayOfMonth(base: Date, day: number): Date | null {
+/** 2월 30일처럼 없는 날짜면 null */
+function exactDate(year: number, month: number, day: number): Date | null {
+  const d = new Date(year, month - 1, day);
+  return d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day ? d : null;
+}
+
+/**
+ * 일만 주어졌을 때 — 돌아오는 그날.
+ *
+ * 2월에 적은 "31일"은 3월 31일입니다. 다만 "매월 31일"이면 2월에도 한 번 있어야
+ * 하므로 그 달의 마지막 날로 당깁니다.
+ */
+function resolveDayOfMonth(base: Date, day: number, monthly: boolean): Date | null {
   if (day < 1 || day > 31) return null;
   const today = startOfDay(base);
-  let d = new Date(today.getFullYear(), today.getMonth(), day);
-  if (d.getDate() !== day) return null;
-  if (d < today) {
-    d = new Date(today.getFullYear(), today.getMonth() + 1, day);
-    if (d.getDate() !== day) return null;
+  // 31일이 없는 달은 이어지지 않으므로 두 달 안에 반드시 있습니다.
+  for (let ahead = 0; ahead <= 2; ahead++) {
+    const eom = new Date(today.getFullYear(), today.getMonth() + ahead + 1, 0);
+    if (day > eom.getDate() && !monthly) continue;
+    eom.setDate(Math.min(day, eom.getDate()));
+    if (eom >= today) return eom;
   }
-  return d;
+  return null;
 }
 
 /**
@@ -206,7 +216,8 @@ const NTH_WORDS: Record<string, number> = {
 
 type DateRule = {
   re: RegExp;
-  make: (m: RegExpMatchArray, now: Date) => Date | null;
+  /** `monthly`는 매월 반복과 함께 적었는지 */
+  make: (m: RegExpMatchArray, now: Date, monthly: boolean) => Date | null;
   /**
    * 요일만 적은 것인가.
    *
@@ -235,6 +246,27 @@ const DATE_RULES: DateRule[] = [
     re: /(?:(\d{1,2})\s*월\s*)?(마지막|막|다섯째|다섯|첫째|첫|둘째|둘|두|셋째|셋|세|넷째|넷|네|[1-5])\s*(?:번째|째)?\s*주\s*차?\s*(?:의\s*)?([일월화수목금토])요일/,
     make: (m, n) =>
       resolveNthWeekday(n, m[1] ? +m[1] : null, NTH_WORDS[m[2]], WEEKDAYS.indexOf(m[3])),
+  },
+  // 해까지 적은 날짜. 아래 규칙이 "3월 2일"만 떼면 '2027년'이 제목에 남습니다.
+  {
+    re: /(?<!\d)(20\d{2})\s*(?:년|[/.\-])\s*(\d{1,2})\s*(?:월|[/.\-])\s*(\d{1,2})(?:\s*일)?(?![\d:])/,
+    make: (m) => exactDate(+m[1], +m[2], +m[3]),
+  },
+  {
+    re: /내년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/,
+    make: (m, n) => exactDate(n.getFullYear() + 1, +m[1], +m[2]),
+  },
+  {
+    re: /(?:다음|담)\s*달\s*(\d{1,2})\s*일/,
+    make: (m, n) => {
+      const first = addDays(lastDayOfMonth(n), 1);
+      return exactDate(first.getFullYear(), first.getMonth() + 1, +m[1]);
+    },
+  },
+  { re: /(?:다음|담)\s*달\s*말/, make: (_m, n) => lastDayOfMonth(addDays(lastDayOfMonth(n), 1)) },
+  {
+    re: /다다음\s*주(?:\s*([일월화수목금토])(?:요일)?(?![가-힣]))?/,
+    make: (m, n) => addDays(mondayOf(n), 14 + (m[1] ? (WEEKDAYS.indexOf(m[1]) + 6) % 7 : 0)),
   },
   { re: /(\d{1,2})\s*월\s*(\d{1,2})\s*일/, make: (m, n) => resolveMonthDay(n, +m[1], +m[2]) },
   {
@@ -270,8 +302,14 @@ const DATE_RULES: DateRule[] = [
     make: (m, n) => upcomingWeekday(n, WEEKDAYS.indexOf(m[1])),
     rolls: true,
   },
-  { re: /(?<![\d:/.\-])(\d{1,2})\s*일(?!\s*(?:뒤|후|있다가))/, make: (m, n) => resolveDayOfMonth(n, +m[1]) },
+  {
+    re: /(?<![\d:/.\-])(\d{1,2})\s*일(?!\s*(?:뒤|후|있다가))/,
+    make: (m, n, monthly) => resolveDayOfMonth(n, +m[1], monthly),
+  },
 ];
+
+/** 이보다 먼 날은 잘못 읽은 것으로 봅니다 */
+const MAX_YEARS = 20;
 
 /**
  * 날짜 하나를 고릅니다.
@@ -284,13 +322,14 @@ const DATE_RULES: DateRule[] = [
  * 같은 자리에서 시작하는 규칙끼리는 표 순서가 이깁니다. 그 순서는 구체적인
  * 것을 앞에 둔 것이라("3일 뒤"가 "3일"보다 앞) 여전히 필요합니다.
  */
-function matchDate(input: string, now: Date): (Hit<Date> & { rolls?: true }) | null {
+function matchDate(input: string, now: Date, monthly: boolean): (Hit<Date> & { rolls?: true }) | null {
   let best: (Hit<Date> & { rolls?: true }) | null = null;
   for (const rule of DATE_RULES) {
     const m = scan(input, rule.re);
     if (!m || m.index === undefined) continue;
-    const value = rule.make(m, now);
-    if (!value) continue; // 유효하지 않은 날짜면 이 규칙은 없던 걸로
+    const value = rule.make(m, now, monthly);
+    // 유효하지 않은 날짜면 이 규칙은 없던 걸로 합니다. "9999999일 뒤"도 그렇습니다.
+    if (!value || !(value.getFullYear() <= now.getFullYear() + MAX_YEARS)) continue;
     if (best && best.start <= m.index) continue;
     best = { value, text: m[0], start: m.index, end: m.index + m[0].length, rolls: rule.rolls };
   }
@@ -410,7 +449,9 @@ function matchRepeat(input: string): Hit<Omit<Repeat, 'left'>> | null {
   for (const rule of REPEAT_RULES) {
     const m = scan(input, rule.re);
     if (!m || m.index === undefined) continue;
-    return { value: rule.make(m), text: m[0], start: m.index, end: m.index + m[0].length };
+    const value = rule.make(m);
+    if (value.every < 1 || value.every > 999) continue; // "0일마다"
+    return { value, text: m[0], start: m.index, end: m.index + m[0].length };
   }
   return null;
 }
@@ -420,7 +461,19 @@ function matchRepeat(input: string): Hit<Omit<Repeat, 'left'>> | null {
 interface TimeOfDay {
   h: number;
   m: number;
+  /**
+   * 말한 날의 밤이 자정을 넘기는 경우.
+   *
+   * end   — "오늘 자정", "밤 12시", "24시". 그날이 끝나는 순간이라 다른 '그날
+   *         안에'와 같이 23:59로 적습니다. 다음 날 0:00으로 적으면 오늘까지인
+   *         일이 내일 것으로 보입니다.
+   * after — "오늘 밤 1시". 달력으로는 다음 날입니다.
+   * dawn  — "새벽 2시". 저녁에 적은 "오늘 새벽"은 돌아오는 새벽입니다.
+   */
+  night?: 'end' | 'after' | 'dawn';
 }
+
+const DAY_END: TimeOfDay = { h: 23, m: 59, night: 'end' };
 
 /**
  * 오전/오후가 없는 맨 숫자 시각의 해석.
@@ -435,7 +488,7 @@ function disambiguateHour(h: number): number {
 function matchTime(input: string): Hit<TimeOfDay> | null {
   const noon = scan(input, /자정|정오/);
   if (noon && noon.index !== undefined) {
-    const value = noon[0] === '자정' ? { h: 0, m: 0 } : { h: 12, m: 0 };
+    const value = noon[0] === '자정' ? DAY_END : { h: 12, m: 0 };
     return { value, text: noon[0], start: noon.index, end: noon.index + noon[0].length };
   }
 
@@ -452,7 +505,7 @@ function matchTime(input: string): Hit<TimeOfDay> | null {
     input,
     // '반'은 뒤에 한글이 붙으면 30분이 아닙니다 — "2시 반복 확인"의 '반'은
     // 제목의 첫 글자입니다. 다만 조사는 붙을 수 있어 그것만 허용합니다.
-    /(오전|오후|아침|저녁|밤|새벽)?\s*(\d{1,2})\s*시\s*(?:(반)(?=[^가-힣]|에|까지|쯤|경|부터|$)|(\d{1,2})\s*분)?/
+    /(오전|오후|아침|점심|낮|저녁|밤|새벽)?\s*(\d{1,2})\s*시\s*(?:(반)(?=[^가-힣]|에|까지|쯤|경|부터|$)|(\d{1,2})\s*분)?/
   );
   if (kr && kr.index !== undefined) {
     const meridiem = kr[1];
@@ -460,15 +513,25 @@ function matchTime(input: string): Hit<TimeOfDay> | null {
     const m = kr[3] ? 30 : kr[4] ? +kr[4] : 0;
     if (h > 24 || m > 59) return null;
 
-    if (meridiem === '오후' || meridiem === '저녁' || meridiem === '밤') {
+    let night: TimeOfDay['night'];
+    const late = meridiem === '밤' || meridiem === '저녁';
+    if (h === 24 || (late && h === 12)) {
+      h = 0;
+      night = m === 0 ? 'end' : 'after';
+    } else if (meridiem === '밤' && h < 6) {
+      night = 'after';
+    } else if (meridiem === '오후' || late) {
       if (h < 12) h += 12;
+    } else if (meridiem === '낮' || meridiem === '점심') {
+      if (h < 7) h += 12;
     } else if (meridiem === '오전' || meridiem === '아침' || meridiem === '새벽') {
       if (h === 12) h = 0;
+      if (meridiem === '새벽') night = 'dawn';
     } else {
       h = disambiguateHour(h);
     }
-    if (h >= 24) h -= 24;
-    return { value: { h, m }, text: kr[0], start: kr.index, end: kr.index + kr[0].length };
+    const value = night === 'end' ? DAY_END : { h, m, night };
+    return { value, text: kr[0], start: kr.index, end: kr.index + kr[0].length };
   }
 
   return null;
@@ -513,7 +576,8 @@ export function parseTaskInput(input: string, now: Date = new Date()): ParsedInp
   const repeatHit = matchRepeat(input);
   const afterRepeat = cut(input, repeatHit);
 
-  const dateHit = matchDate(afterRepeat, now);
+  const monthly = repeatHit?.value.unit === 'month';
+  const dateHit = matchDate(afterRepeat, now, monthly);
   const afterDate = cut(afterRepeat, dateHit);
   const timeHit = matchTime(afterDate);
   const rest = cut(afterDate, timeHit);
@@ -524,6 +588,11 @@ export function parseTaskInput(input: string, now: Date = new Date()): ParsedInp
     due = new Date(dateHit.value);
     if (timeHit) due.setHours(timeHit.value.h, timeHit.value.m, 0, 0);
     else due.setHours(23, 59, 0, 0); // 날짜만 주면 그날 끝이 마감
+
+    const night = timeHit?.value.night;
+    const comingDawn =
+      night === 'dawn' && due <= now && now.getHours() >= 18 && /오늘|금일/.test(dateHit.text);
+    if (night === 'after' || comingDawn) due = addDays(due, 1);
     // 요일만 적은 것은 '지금 이후의 가장 가까운 그 요일'입니다. 시각까지
     // 지났으면 이번 것이 아니라 다음 것입니다. 시각만 적었을 때 내일로
     // 미는 것과 같은 규칙이고, 그동안 이 자리만 빠져 있었습니다.
@@ -534,6 +603,9 @@ export function parseTaskInput(input: string, now: Date = new Date()): ParsedInp
     if (due <= now) due = addDays(due, 1); // 이미 지난 시각이면 내일
   }
 
+  // "매월 31일"을 2월에 적으면 첫 회차는 28일이지만 규칙은 31일을 기억해야 합니다.
+  const monthDay = monthly && dateHit ? /^\s*(\d{1,2})\s*일/.exec(dateHit.text)?.[1] : undefined;
+
   return {
     title: cleanTitle(rest),
     due,
@@ -542,7 +614,7 @@ export function parseTaskInput(input: string, now: Date = new Date()): ParsedInp
     // 횟수는 글로 받지 않습니다. "매주 월요일 15번"까지 알아듣게 만들 수야
     // 있지만, 반복을 걸 때 몇 번인지 아는 경우가 드물어 대개 안 적습니다.
     // 그래서 기본은 '계속'이고, 끝은 칩에서 고르거나 나중에 끝냅니다.
-    repeat: repeatHit ? { ...repeatHit.value, left: null } : null,
+    repeat: repeatHit ? { ...repeatHit.value, ...(monthDay && { monthDay: +monthDay }), left: null } : null,
     repeatText: repeatHit?.text.trim() ?? null,
   };
 }

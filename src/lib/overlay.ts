@@ -1,4 +1,5 @@
 import { readJson, readJsonStrict, writeJson } from './persist';
+import { serial } from './serial';
 import type { Task } from './types';
 import { MS_HOUR } from './urgency';
 
@@ -86,16 +87,22 @@ export async function loadOverlay(now = Date.now(), strict = false): Promise<Ove
   return kept;
 }
 
+const inTurn = serial();
+
 export async function markDone(occurrence: string, at: number): Promise<void> {
-  const overlay = await loadOverlay(at, true);
-  overlay[overlayKey(occurrence)] = at;
-  await writeJson(KEY, overlay);
+  await inTurn(async () => {
+    const overlay = await loadOverlay(at, true);
+    overlay[overlayKey(occurrence)] = at;
+    await writeJson(KEY, overlay);
+  });
 }
 
 export async function clearDone(occurrence: string): Promise<void> {
-  const overlay = await loadOverlay(Date.now(), true);
-  const key = overlayKey(occurrence);
-  if (!(key in overlay)) return;
-  delete overlay[key];
-  await writeJson(KEY, overlay);
+  await inTurn(async () => {
+    const overlay = await loadOverlay(Date.now(), true);
+    const key = overlayKey(occurrence);
+    if (!(key in overlay)) return;
+    delete overlay[key];
+    await writeJson(KEY, overlay);
+  });
 }

@@ -41,37 +41,10 @@ import { logError, logWarn, reasonOf } from './log';
 
 const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-type TauriStore = {
-  get<T>(key: string): Promise<T | null | undefined>;
-  /** 디스크에서 다시 읽어 들입니다. 플러그인 판에 따라 없을 수 있습니다 */
-  reload?(): Promise<void>;
-  set(key: string, value: unknown): Promise<void>;
-  delete(key: string): Promise<boolean>;
-  save(): Promise<void>;
-};
-
-const opening = new Map<string, Promise<TauriStore>>();
-
-/**
- * 파일 하나당 저장소 하나. 여는 일은 한 번만 합니다.
- *
- * 실패한 약속은 캐시에 남기지 않습니다. 남기면 그 세션 내내 그 파일을 읽지도
- * 쓰지도 못합니다 — 읽기는 조용히 null이 되고(설정도 할 일도 완료 표시도
- * 사라진 것처럼 보입니다) 쓰기는 매번 같은 실패로 돌아옵니다. 앱을 껐다 켜기
- * 전에는 회복할 방법이 없고, 그 사이 적은 것은 전부 잃습니다.
- */
-function openStore(file: string): Promise<TauriStore> {
-  let p = opening.get(file);
-  if (!p) {
-    p = import('@tauri-apps/plugin-store')
-      .then((m) => m.load(file, { autoSave: false }))
-      .catch((err) => {
-        opening.delete(file);
-        throw err;
-      });
-    opening.set(file, p);
-  }
-  return p;
+/** 실제 파일은 Rust가 다룹니다(storage.rs). 읽을 때마다 파일을 새로 봅니다 */
+async function call<T>(command: string, args: Record<string, unknown>): Promise<T> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return withDeadline(invoke<T>(command, args), String(args.file));
 }
 
 /**
@@ -84,8 +57,8 @@ function openStore(file: string): Promise<TauriStore> {
  * 안 일어남"으로만 보입니다.
  *
  * 노트북을 덮었다 여는 사이에 백엔드로 가는 길이 한 번 엉키면 이렇게 됩니다.
- * 기다림에 끝을 두면 그 다음부터는 평범한 실패라, 저장소를 다시 열어 보고
- * 그래도 안 되면 화면에 말할 수 있습니다.
+ * 기다림에 끝을 두면 그 다음부터는 평범한 실패라, 한 번 더 해 보고 그래도
+ * 안 되면 화면에 말할 수 있습니다.
  */
 const WRITE_TIMEOUT_MS = 5000;
 
@@ -98,15 +71,6 @@ function withDeadline<T>(work: Promise<T>, what: string): Promise<T> {
     );
   });
   return Promise.race([work, deadline]).finally(() => clearTimeout(timer)) as Promise<T>;
-}
-
-/** 한 번 쓰기. 실패하면 그대로 던집니다 */
-async function put(key: string, value: unknown, file: string): Promise<void> {
-  const store = await withDeadline(openStore(file), `${file} 열기`);
-  await withDeadline(store.set(key, value), `${file} 쓰기`);
-  // autoSave를 끄고 매번 명시적으로 씁니다. 할 일 하나를 체크하고 바로
-  // 컴퓨터를 끄더라도 그 변경이 디스크에 남아 있어야 합니다.
-  await withDeadline(store.save(), `${file} 저장`);
 }
 
 export async function readJson<T>(key: string, file = MAIN_FILE): Promise<T | null> {
@@ -123,8 +87,9 @@ export async function readJson<T>(key: string, file = MAIN_FILE): Promise<T | nu
   }
 
   try {
-    return (await (await openStore(file)).get<T>(key)) ?? null;
-  } catch {
+    return await readJsonStrict<T>(key, file);
+  } catch (err) {
+    logWarn(`읽기 실패 (${file}/${key}): ${reasonOf(err)}`);
     return null;
   }
 }
@@ -150,30 +115,7 @@ export async function readJsonStrict<T>(key: string, file = MAIN_FILE): Promise<
     // 깨진 값도 던집니다. 덮어써서 남은 것까지 잃느니 멈추는 편이 낫습니다.
     return JSON.parse(raw) as T;
   }
-  return (await (await openStore(file)).get<T>(key)) ?? null;
-}
-
-/**
- * 디스크에서 다시 읽어 들인 뒤 값을 돌려줍니다.
- *
- * `readJson`이 보는 것은 파일이 아니라 저장 플러그인이 들고 있는 사본입니다.
- * 평소에는 같지만, 그 사본과 파일이 갈라지면 읽기로는 영영 알 수 없습니다 —
- * 화면은 사본을 보고 사본은 자기가 옳다고 말하니까요. 실제로 그런 일이
- * 있었습니다: 화면에 할 일 열다섯 장, 파일에는 한 장, 오류는 하나도 없이
- * 몇 시간.
- *
- * 그래서 고쳐 쓰기 직전에는 이 함수로 파일을 다시 데려옵니다. 갈라져 있었다면
- * 그 자리에서 드러나고, 사용자는 몇 시간 뒤가 아니라 지금 알게 됩니다.
- */
-export async function reloadJson<T>(key: string, file = MAIN_FILE): Promise<T | null> {
-  if (!inTauri) return readJsonStrict<T>(key, file);
-
-  const store = await withDeadline(openStore(file), `${file} 열기`);
-  // 플러그인 판에 reload가 없으면 사본이라도 읽습니다. 없는 것보다 낫습니다.
-  if (typeof store.reload === 'function') {
-    await withDeadline(store.reload(), `${file} 다시 읽기`);
-  }
-  return (await withDeadline(store.get<T>(key), `${file} 읽기`)) ?? null;
+  return (await call<T | null>('storage_get', { file, key })) ?? null;
 }
 
 export async function writeJson(key: string, value: unknown, file = MAIN_FILE): Promise<void> {
@@ -182,24 +124,21 @@ export async function writeJson(key: string, value: unknown, file = MAIN_FILE): 
     return;
   }
 
+  const save = () => call<void>('storage_set', { file, key, value });
   try {
-    await put(key, value, file);
+    await save();
   } catch (err) {
-    // 열어 둔 저장소가 상해 있을 수 있습니다. 버리고 새로 열어 한 번 더
-    // 해 봅니다. 두 번째도 실패하면 그대로 던집니다 — 저장이 안 됐다는
-    // 사실이 조용히 묻히는 것이 이 앱에서 가장 나쁜 결과입니다.
-    logWarn(`저장 실패 — 저장소를 다시 열고 재시도합니다 (${file}/${key}): ${reasonOf(err)}`);
-    opening.delete(file);
+    // 잠깐 엉킨 것일 수 있어 한 번 더 해 봅니다. 두 번째도 실패하면 그대로
+    // 던집니다 — 저장이 안 됐다는 사실이 조용히 묻히는 것이 이 앱에서 가장
+    // 나쁜 결과입니다.
+    logWarn(`저장 실패 — 재시도합니다 (${file}/${key}): ${reasonOf(err)}`);
     try {
-      await put(key, value, file);
+      await save();
     } catch (again) {
-      // 두 번 실패했으면 그대로 던집니다. 다만 그 전에 반드시 남깁니다 —
       // 사용자 PC에서 이 자리를 다시 볼 방법은 이 한 줄뿐입니다.
       logError(`저장 최종 실패 (${file}/${key})`, again);
       throw again;
     }
-    // 두 번째에 성공했다는 것은 첫 번째 핸들이 상해 있었다는 뜻입니다.
-    logWarn(`재시도로 저장에 성공했습니다: ${file}`);
   }
 }
 
@@ -216,12 +155,17 @@ export async function removeJson(key: string, file = MAIN_FILE): Promise<void> {
   }
 
   try {
-    const store = await openStore(file);
-    await store.delete(key);
-    await store.save();
-  } catch {
-    /* 없으면 지운 것과 같습니다 */
+    await call<void>('storage_delete', { file, key });
+  } catch (err) {
+    logError(`지우기 실패 (${file}/${key})`, err);
   }
+}
+
+/** 켤 때 깨진 저장 파일을 찾았으면 어떻게 했는지. 없었으면 null */
+export async function storageRecovery(): Promise<'restored' | 'lost' | null> {
+  if (!inTauri) return null;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<'restored' | 'lost' | null>('storage_recovery').catch(() => null);
 }
 
 /** 옮기기를 끝냈다는 표시 */

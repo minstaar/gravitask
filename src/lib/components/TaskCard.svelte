@@ -481,9 +481,13 @@
     opacity: 0;
   }
 
+  /*
+   * 매끄럽게 두면 모니터가 그릴 때마다 창 전체를 다시 합성합니다. 240Hz에서
+   * 코어 하나의 3분의 1을 하루 종일 썼습니다. 밝기 차이가 워낙 작아서 여덟
+   * 번에 나눠 바꿔도 눈에는 같습니다. will-change를 붙이면 도로 늘어납니다.
+   */
   .breathe::after {
-    will-change: opacity;
-    animation: breathe 6s ease-in-out infinite;
+    animation: breathe 6s steps(8) infinite;
   }
 
   @keyframes breathe {

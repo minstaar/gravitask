@@ -1,7 +1,10 @@
 ﻿<script lang="ts">
+  import { reasonOf } from '../log';
+  import { isMac } from '../platform';
   import { theme } from '../theme';
   import {
     checkUpdate,
+    explainUpdateError,
     installUpdate,
     isAutostartOn,
     onUpdateProgress,
@@ -93,8 +96,9 @@
   let calUrl = $state('');
   let calTopic = $state('');
   let calBusy = $state(false);
+  let calWhy = $state('');
 
-  const nameOf = (id: string) => categories.find((c) => c.id === id)?.name ?? '(없는 주제)';
+  const nameOf = (id: string) => categories.find((c) => c.id === id)?.name ?? '(삭제된 주제)';
 
   /**
    * 마지막으로 받아온 시각.
@@ -106,7 +110,7 @@
   const pad = (n: number) => String(n).padStart(2, '0');
 
   function syncedLabel(at: number | null): string {
-    if (!at) return '받은 적 없음';
+    if (!at) return '동기화 안 됨';
     const d = new Date(at);
     const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
     const sameDay = new Date().toDateString() === d.toDateString();
@@ -146,9 +150,12 @@
     const topic = calTopic;
     if (!url || !topic || calBusy) return;
     calBusy = true;
+    calWhy = '';
     try {
       await onAddCalendar(url, topic);
       calUrl = '';
+    } catch (err) {
+      calWhy = reasonOf(err);
     } finally {
       calBusy = false;
     }
@@ -157,6 +164,8 @@
   /* ---------- 시작 · 업데이트 ---------- */
 
   let autostart = $state(false);
+  let autostartWhy = $state('');
+  const autostartLabel = isMac ? '로그인 시 자동 실행' : 'Windows 시작 시 자동 실행';
 
   $effect(() => {
     void isAutostartOn().then((on) => (autostart = on));
@@ -165,13 +174,14 @@
   async function toggleAutostart() {
     const next = !autostart;
     autostart = next; // 먼저 반응하고
+    autostartWhy = '';
     try {
       await setAutostart(next);
     } catch (err) {
       // 실패하면 되돌립니다. 켜졌다고 표시해놓고 실제로는 안 켜지는 게
       // 가장 나쁜 결과입니다.
       autostart = !next;
-      console.warn('자동 시작 설정 실패', err);
+      autostartWhy = `자동 실행을 설정하지 못했습니다: ${reasonOf(err)}`;
     }
   }
 
@@ -199,9 +209,9 @@
    */
   const updateStatus = $derived.by(() => {
     if (updateNote) return updateNote;
-    if (progress !== null) return `내려받는 중… ${progress}%`;
+    if (progress !== null) return `다운로드 중… ${progress}%`;
     if (updateBusy) return '확인 중…';
-    if (newVersion) return `v${newVersion}으로 업데이트`;
+    if (newVersion) return `새 버전 v${newVersion}`;
     return '';
   });
 
@@ -213,31 +223,12 @@
 
   /**
    * 눌렀는데 아무 표시도 없으면 사용자는 고장과 구분할 수 없습니다.
-   * '최신입니다'도 답이므로 반드시 적고, 잠시 뒤 원래 이름으로 돌립니다 —
+   * '최신 버전입니다'도 답이므로 반드시 적고, 잠시 뒤 원래 이름으로 돌립니다 —
    * 그대로 두면 다음에 눌러야 할 버튼인지 알 수 없습니다.
    */
   function note(text: string) {
     updateNote = text;
     setTimeout(() => (updateNote = ''), 4000);
-  }
-
-  /**
-   * 사유를 사람이 할 수 있는 말로 옮깁니다.
-   *
-   * "Read-only file system (os error 30)"은 개발자에게만 뜻이 있습니다. 받는
-   * 사람에게 필요한 것은 무엇이 잘못됐는지가 아니라 무엇을 하면 되는지입니다.
-   *
-   * 못 알아본 사유는 손대지 않고 그대로 보여 줍니다. 읽는 사람이 뜻을
-   * 모르더라도 전해 줄 수는 있고, 그게 우리가 원인에 닿는 유일한 길입니다.
-   */
-  function explain(reason: string): string {
-    if (/read-only|os error 30/i.test(reason))
-      return '앱이 읽기 전용 위치에 있습니다. 응용 프로그램 폴더로 옮긴 뒤 다시 시도하세요.';
-    if (/permission|denied|os error 13/i.test(reason))
-      return '앱을 바꿀 권한이 없습니다. 응용 프로그램 폴더로 옮긴 뒤 다시 시도하세요.';
-    if (/signature|verify|minisign/i.test(reason))
-      return '서명을 확인하지 못했습니다. 받은 파일이 손상됐을 수 있습니다.';
-    return reason;
   }
 
   async function onUpdateClick() {
@@ -251,12 +242,12 @@
       } else {
         const found = await checkUpdate();
         newVersion = found;
-        if (!found) note('최신입니다');
+        if (!found) note('최신 버전입니다');
       }
     } catch (err) {
-      const reason = String(err);
-      if (reason.includes('최신')) note('최신입니다');
-      else updateWhy = explain(reason);
+      const reason = reasonOf(err);
+      if (reason.includes('최신')) note('최신 버전입니다');
+      else updateWhy = explainUpdateError(reason);
     } finally {
       updateBusy = false;
       progress = null;
@@ -328,6 +319,7 @@
       <ul>
         {#each categories as category, i (category.id)}
           {@const open = openCount.get(category.id) ?? 0}
+          {@const linked = calendars.some((c) => c.categoryId === category.id)}
           <li>
             <input
               class="rename"
@@ -350,11 +342,13 @@
             >
             <button
               class="danger"
-              disabled={open > 0 || categories.length <= 1}
+              disabled={open > 0 || linked || categories.length <= 1}
               title={open > 0
-                ? `할 일 ${open}건이 남아 있어 지울 수 없습니다`
+                ? `할 일 ${open}개가 남아 있어 삭제할 수 없습니다`
+                : linked
+                  ? '연결된 캘린더가 있어 삭제할 수 없습니다'
                 : categories.length <= 1
-                  ? '마지막 주제는 지울 수 없습니다'
+                  ? '마지막 주제는 삭제할 수 없습니다'
                   : '주제 삭제'}
               aria-label="{category.name} 삭제"
               onclick={() => onRemove(category.id)}>삭제</button
@@ -477,14 +471,15 @@
           disabled={!calUrl.trim() || !calTopic || calBusy}
           onclick={() => void submitCalendar()}
         >
-          {calBusy ? '받는 중…' : '등록'}
+          {calBusy ? '연결 중…' : '연결'}
         </button>
       </div>
+      {#if calWhy}<div class="row why"><span>{calWhy}</span></div>{/if}
 
       {#if calendars.length > 0}
         <div class="row">
-          <span class="label">20분마다 자동으로 갱신됩니다</span>
-          <button class="danger action" onclick={onSyncCalendars}>지금 갱신</button>
+          <span class="label">20분마다 자동 동기화</span>
+          <button class="danger action" onclick={onSyncCalendars}>지금 동기화</button>
         </div>
       {/if}
 
@@ -513,7 +508,7 @@
         {#each [
           { key: 'notifyDayBefore' as const, label: '마감 24시간 전' },
           { key: 'notifyHourBefore' as const, label: '마감 1시간 전' },
-          { key: 'nightAlerts' as const, label: '야간 알림 수신' },
+          { key: 'nightAlerts' as const, label: '야간 알림 받기' },
         ] as item (item.key)}
           <div class="row sub">
             <span class="label">{item.label}</span>
@@ -531,25 +526,26 @@
         {/each}
       {/if}
 
-      <h2 class="section">시작 · 업데이트</h2>
+      <h2 class="section">일반</h2>
 
       <div class="row">
-        <span class="label">로그인 시 자동 시작</span>
+        <span class="label">{autostartLabel}</span>
         <button
           class="toggle"
           class:on={autostart}
           role="switch"
           aria-checked={autostart}
-          aria-label="로그인 시 자동 시작"
+          aria-label={autostartLabel}
           onclick={toggleAutostart}
         >
           <span class="knob"></span>
         </button>
       </div>
+      {#if autostartWhy}<div class="row why"><span>{autostartWhy}</span></div>{/if}
 
       <!--
         눌렀는데 아무 표시도 없으면 사용자는 고장과 구분할 수 없습니다.
-        '최신입니다'도 답이므로 반드시 적습니다.
+        '최신 버전입니다'도 답이므로 반드시 적습니다.
       -->
       <!--
         버전을 보여 줍니다.
@@ -566,7 +562,7 @@
         <span class="label">업데이트</span>
         {#if updateStatus}<span class="status" class:ready={newVersion}>{updateStatus}</span>{/if}
         <button class="danger action" disabled={updateBusy} onclick={onUpdateClick}>
-          {newVersion ? '설치' : '확인'}
+          {newVersion ? '업데이트' : '업데이트 확인'}
         </button>
       </div>
       {#if updateWhy}<div class="row why"><span>{updateWhy}</span></div>{/if}
