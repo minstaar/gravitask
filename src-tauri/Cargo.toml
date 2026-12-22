@@ -1,15 +1,15 @@
 [package]
-name = "gravitask"
+name = "gravitydue"
 version = "0.1.0"
 description = "마감이 다가오는 걸 느끼게 하는 바탕화면 할 일 위젯"
 authors = ["minstaar"]
 license = "MIT"
-repository = "https://github.com/minstaar/gravitask"
+repository = "https://github.com/minstaar/gravitydue"
 edition = "2021"
 rust-version = "1.77.2"
 
 [lib]
-name = "gravitask_lib"
+name = "gravitydue_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -19,6 +19,8 @@ tauri-build = { version = "2.6.3", features = [] }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
+# 이름을 바꾸기 전의 데이터 폴더를 찾습니다(migrate.rs). tauri가 쓰는 것과 같은 버전입니다.
+dirs = "6"
 # tray-icon: 위젯이 항상 맨 아래에 깔리고 작업표시줄에도 없으므로,
 # 트레이가 유일한 되찾기 수단입니다. image-png는 트레이 아이콘 디코딩용.
 # macos-private-api: macOS에서 투명 창을 쓰려면 필요합니다. 이게 없으면

@@ -55,7 +55,7 @@ mod platform {
     use windows_sys::Win32::Storage::Packaging::Appx::GetCurrentPackagePath;
 
     /// windows/msix/AppxManifest.xml의 desktop:StartupTask TaskId와 같아야 합니다.
-    const STARTUP_TASK_ID: &str = "GravitaskStartup";
+    const STARTUP_TASK_ID: &str = "GravityDueStartup";
 
     pub fn package_path() -> Option<PathBuf> {
         let mut len = 0u32;
@@ -111,7 +111,7 @@ mod platform {
         Err(if state == StartupTaskState::DisabledByPolicy {
             "이 PC의 정책이 자동 실행을 막고 있습니다.".into()
         } else {
-            "Windows에서 꺼 둔 상태입니다. Windows 설정 > 앱 > 시작 프로그램에서 Gravitask를 켜 주세요."
+            "Windows에서 꺼 둔 상태입니다. Windows 설정 > 앱 > 시작 프로그램에서 GravityDue를 켜 주세요."
                 .into()
         })
     }
@@ -166,8 +166,8 @@ mod tests {
     #[test]
     fn exe_in_its_own_package() {
         assert!(is_inside(
-            Path::new("/apps/minstaar.Gravitask_1.0.0.0/gravitask.exe"),
-            Path::new("/apps/minstaar.Gravitask_1.0.0.0"),
+            Path::new("/apps/minstaar.GravityDue_1.0.0.0/gravitydue.exe"),
+            Path::new("/apps/minstaar.GravityDue_1.0.0.0"),
         ));
     }
 
@@ -175,7 +175,7 @@ mod tests {
     #[test]
     fn exe_outside_an_inherited_package() {
         assert!(!is_inside(
-            Path::new("/users/me/Gravitask/gravitask.exe"),
+            Path::new("/users/me/GravityDue/gravitydue.exe"),
             Path::new("/apps/Other_1.0.0.0"),
         ));
     }
@@ -184,8 +184,8 @@ mod tests {
     #[test]
     fn sibling_with_same_prefix() {
         assert!(!is_inside(
-            Path::new("/apps/Gravitask2/gravitask.exe"),
-            Path::new("/apps/Gravitask"),
+            Path::new("/apps/GravityDue2/gravitydue.exe"),
+            Path::new("/apps/GravityDue"),
         ));
     }
 }

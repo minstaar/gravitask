@@ -17,10 +17,10 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::{Map, Value};
 
-/// 잃으면 되찾을 수 없는 파일. 사본을 둡니다.
-const KEPT: [&str; 2] = ["gravitask.json", "gravitask-archive.json"];
+/// 잃으면 되찾을 수 없는 파일(persist.ts). 사본을 둡니다.
+const KEPT: [&str; 2] = ["gravitydue.json", "gravitydue-archive.json"];
 /// 다시 받아 오면 되는 파일(persist.ts). 깨졌으면 버립니다.
-const CACHE: &str = "gravitask-calendar-cache.json";
+const CACHE: &str = "gravitydue-calendar-cache.json";
 
 /// 켜 둔 동안 사본을 새로 뜨는 간격
 const BACKUP_EVERY: Duration = Duration::from_secs(60 * 60);
@@ -166,7 +166,7 @@ fn check(path: &Path) -> Option<Recovery> {
 
 /// 임시 파일에 다 쓰고 디스크에 내려보낸 뒤 이름을 바꿉니다. 어느 순간에
 /// 꺼져도 예전 내용이나 새 내용 중 하나가 온전히 남습니다.
-fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
@@ -179,7 +179,7 @@ fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     patiently(|| fs::rename(&temp, path))
 }
 
-fn patiently<T>(mut work: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+pub(crate) fn patiently<T>(mut work: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     let mut tried = 1;
     loop {
         match work() {
@@ -192,7 +192,7 @@ fn patiently<T>(mut work: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     }
 }
 
-fn beside(path: &Path, suffix: &str) -> PathBuf {
+pub(crate) fn beside(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_owned();
     name.push(".");
     name.push(suffix);
@@ -215,7 +215,7 @@ mod tests {
     const MAIN: &str = KEPT[0];
 
     fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("gravitask-storage-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("gravitydue-storage-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir

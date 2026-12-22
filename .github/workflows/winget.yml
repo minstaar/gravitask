@@ -13,7 +13,8 @@ on:
 
 jobs:
   submit:
-    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    # 최초 등록이 병합되기 전에는 릴리스를 게시할 때마다 실패하므로 켜 둔 때만 돕니다.
+    if: github.event_name == 'workflow_dispatch' || (vars.WINGET_ENABLED == 'true' && !github.event.release.prerelease)
     runs-on: ubuntu-latest
 
     steps:
@@ -28,8 +29,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
         run: |
           VERSION="${TAG#v}"
-          URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/Gravitask_${VERSION}_x64-setup.exe"
-          komac update minstaar.Gravitask \
+          URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/GravityDue_${VERSION}_x64-setup.exe"
+          komac update minstaar.GravityDue \
             --version "$VERSION" \
             --urls "$URL" \
             --submit

@@ -1,10 +1,10 @@
-# Gravitask 개인정보처리방침
+# GravityDue 개인정보처리방침
 
 시행일: 2026년 12월 22일
 
 [English](#privacy-policy-english)
 
-Gravitask는 할 일과 마감을 보여 주는 데스크톱 위젯입니다. **개발자는 사용자의 개인정보를 수집하지 않습니다.** 회원 가입, 광고, 사용 통계 수집이 없고, 개발자가 운영하는 서버도 없습니다.
+GravityDue는 할 일과 마감을 보여 주는 데스크톱 위젯입니다. **개발자는 사용자의 개인정보를 수집하지 않습니다.** 회원 가입, 광고, 사용 통계 수집이 없고, 개발자가 운영하는 서버도 없습니다.
 
 ## 이 기기에 저장하는 정보
 
@@ -32,15 +32,15 @@ Gravitask는 할 일과 마감을 보여 주는 데스크톱 위젯입니다. **
 ## 정보를 삭제하는 방법
 
 - **할 일과 캘린더 구독:** 앱에서 삭제할 수 있습니다. 구독을 삭제하면 저장된 캘린더 주소도 지워집니다.
-- **설치 버전:** 제거할 때 "앱 데이터 삭제"를 선택하면 할 일, 설정, 기록이 지워집니다.
-- **Microsoft Store 버전:** 앱을 제거하면 앱 전용 폴더의 데이터가 지워집니다. 설치 버전을 먼저 사용했다면 `%APPDATA%\io.github.minstaar.gravitask` 폴더의 데이터가 남을 수 있으며, 이 폴더를 직접 지울 수 있습니다.
-- **캘린더 주소:** 구독을 삭제하지 않고 앱을 제거하면 Windows 자격 증명 관리자에 `gravitask-calendar` 항목이 남을 수 있습니다. 앱을 제거하기 전에 구독을 삭제하거나 자격 증명 관리자에서 직접 지울 수 있습니다.
+- **설치 버전:** 제거할 때 "앱 데이터 삭제"를 선택하면 할 일, 설정, 기록이 지워집니다. 이전 이름인 Gravitask로 쓰던 데이터도 함께 지워집니다.
+- **Microsoft Store 버전:** 앱을 제거하면 앱 전용 폴더의 데이터가 지워집니다. 설치 버전을 먼저 사용했다면 `%APPDATA%`의 `io.github.minstaar.gravitydue`나 `io.github.minstaar.gravitask`(이전 이름) 폴더에 데이터가 남을 수 있으며, 이 폴더를 직접 지울 수 있습니다.
+- **캘린더 주소:** 구독을 삭제하지 않고 앱을 제거하면 Windows 자격 증명 관리자에 `gravitydue-calendar`나 `gravitask-calendar`(이전 이름) 항목이 남을 수 있습니다. 앱을 제거하기 전에 구독을 삭제하거나 자격 증명 관리자에서 직접 지울 수 있습니다.
 
 ## 변경과 문의
 
 내용이 바뀌면 이 문서를 고치고 시행일을 갱신합니다. 이전 내용은 이 저장소의 변경 이력에서 볼 수 있습니다.
 
-문의는 [GitHub Issues](https://github.com/minstaar/gravitask/issues)에 남겨 주세요. 누구나 볼 수 있는 곳이므로 캘린더 주소 같은 개인정보는 적지 마세요.
+문의는 [GitHub Issues](https://github.com/minstaar/gravitydue/issues)에 남겨 주세요. 누구나 볼 수 있는 곳이므로 캘린더 주소 같은 개인정보는 적지 마세요.
 
 ---
 
@@ -48,7 +48,7 @@ Gravitask는 할 일과 마감을 보여 주는 데스크톱 위젯입니다. **
 
 Effective date: December 22, 2026
 
-Gravitask is a desktop widget that shows your tasks and deadlines. **The developer does not collect your personal information.** There are no accounts, ads or analytics, and the developer runs no servers.
+GravityDue is a desktop widget that shows your tasks and deadlines. **The developer does not collect your personal information.** There are no accounts, ads or analytics, and the developer runs no servers.
 
 ## Information stored on your device
 
@@ -74,12 +74,12 @@ The developer collects no information, so none is sold or shared.
 ## Deleting your information
 
 - You can delete tasks and calendar subscriptions in the app. Deleting a subscription also deletes its stored address.
-- **Installer version:** Choose to delete app data when uninstalling to remove tasks, settings and logs.
-- **Microsoft Store version:** Uninstalling removes data in the app's private folder. If you used the installer version first, data may remain in `%APPDATA%\io.github.minstaar.gravitask`, which you can delete yourself.
-- If you uninstall without deleting your subscriptions, `gravitask-calendar` entries may remain in Windows Credential Manager. You can delete them there.
+- **Installer version:** Choose to delete app data when uninstalling to remove tasks, settings and logs. This also removes data kept from when the app was named Gravitask.
+- **Microsoft Store version:** Uninstalling removes data in the app's private folder. If you used the installer version first, data may remain in the `io.github.minstaar.gravitydue` or `io.github.minstaar.gravitask` (former name) folder under `%APPDATA%`, which you can delete yourself.
+- If you uninstall without deleting your subscriptions, `gravitydue-calendar` or `gravitask-calendar` (former name) entries may remain in Windows Credential Manager. You can delete them there.
 
 ## Changes and contact
 
 If this policy changes, this document and its effective date will be updated. Earlier versions are available in this repository's history.
 
-For questions, open an issue on [GitHub Issues](https://github.com/minstaar/gravitask/issues). Issues are public, so please do not include personal information such as calendar addresses.
+For questions, open an issue on [GitHub Issues](https://github.com/minstaar/gravitydue/issues). Issues are public, so please do not include personal information such as calendar addresses.

@@ -39,11 +39,11 @@ mod tests {
 
     #[test]
     fn numbers_instead_of_overwriting() {
-        let dir = std::env::temp_dir().join(format!("gravitask-backup-{}", std::process::id()));
-        let first = write_new(&dir, "Gravitask-2026-12-22", "하나").unwrap();
-        let second = write_new(&dir, "Gravitask-2026-12-22", "둘").unwrap();
-        assert_eq!(first.file_name().unwrap(), "Gravitask-2026-12-22.json");
-        assert_eq!(second.file_name().unwrap(), "Gravitask-2026-12-22 (2).json");
+        let dir = std::env::temp_dir().join(format!("gravitydue-backup-{}", std::process::id()));
+        let first = write_new(&dir, "GravityDue-2026-12-22", "하나").unwrap();
+        let second = write_new(&dir, "GravityDue-2026-12-22", "둘").unwrap();
+        assert_eq!(first.file_name().unwrap(), "GravityDue-2026-12-22.json");
+        assert_eq!(second.file_name().unwrap(), "GravityDue-2026-12-22 (2).json");
         assert_eq!(fs::read_to_string(&first).unwrap(), "하나");
         assert_eq!(fs::read_to_string(&second).unwrap(), "둘");
         fs::remove_dir_all(&dir).unwrap();

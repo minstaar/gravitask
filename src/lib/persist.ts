@@ -9,8 +9,8 @@
  * 브라우저 개발 중에는 파일에 접근할 수 없으므로 localStorage를 씁니다.
  */
 
-/** 살아 있는 할 일과 설정 */
-export const MAIN_FILE = 'gravitask.json';
+/** 살아 있는 할 일과 설정. 예전 이름(Gravitask)의 파일은 Rust가 옮겨 옵니다(migrate.rs) */
+export const MAIN_FILE = 'gravitydue.json';
 
 /**
  * 완료 기록.
@@ -20,7 +20,7 @@ export const MAIN_FILE = 'gravitask.json';
  * 그 쓰기가 도중에 깨지면 살아 있는 할 일까지 같이 잃습니다. 나눠 두면 매일의
  * 쓰기는 작게 유지되고, 기록이 깨져도 오늘 할 일은 무사합니다.
  */
-export const ARCHIVE_FILE = 'gravitask-archive.json';
+export const ARCHIVE_FILE = 'gravitydue-archive.json';
 
 /**
  * 구독한 캘린더에서 마지막으로 받아 온 일정.
@@ -35,7 +35,7 @@ export const ARCHIVE_FILE = 'gravitask-archive.json';
  * 씁니다. 그리고 이 파일은 언제든 지워도 되는 데이터라, 깨져도 잃을 것이
  * 없다는 점이 같은 파일에 있어서는 안 되는 이유이기도 합니다.
  */
-export const CALENDAR_CACHE_FILE = 'gravitask-calendar-cache.json';
+export const CALENDAR_CACHE_FILE = 'gravitydue-calendar-cache.json';
 
 import { logError, logWarn, reasonOf } from './log';
 

@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Gravitask",
+  "productName": "GravityDue",
   "version": "../package.json",
-  "identifier": "io.github.minstaar.gravitask",
+  "identifier": "io.github.minstaar.gravitydue",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5273",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Gravitask",
+        "title": "GravityDue",
         "width": 620,
         "height": 520,
         "resizable": false,
@@ -38,6 +38,7 @@
   "bundle": {
     "active": true,
     "createUpdaterArtifacts": true,
+    "publisher": "minstaar",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -65,7 +66,7 @@
   "plugins": {
     "updater": {
       "endpoints": [
-        "https://github.com/minstaar/gravitask/releases/latest/download/latest.json"
+        "https://github.com/minstaar/gravitydue/releases/latest/download/latest.json"
       ],
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDUwM0QyOTIzNzlCNDMxM0IKUldRN01iUjVJeWs5VUNEUW1xU0IyRnJsSUIydHJjMWZwaE00MnBuM1pvYk9kejVTWEU1eDdra1QK"
     }

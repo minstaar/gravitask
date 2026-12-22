@@ -1,6 +1,7 @@
 mod backup;
 mod desktop;
 mod ics;
+mod migrate;
 mod packaged;
 mod storage;
 
@@ -203,11 +204,11 @@ async fn look_for_update(app: &AppHandle) {
     match updater.check().await {
         Ok(Some(update)) => {
             if let Some(tray) = app.tray_by_id("main-tray") {
-                let _ = tray.set_tooltip(Some(format!("Gravitask — 새 버전 v{} 사용 가능", update.version)));
+                let _ = tray.set_tooltip(Some(format!("GravityDue — 새 버전 v{} 사용 가능", update.version)));
             }
             // 위젯이 직접 알립니다. 트레이 메뉴는 열어 봐야 보이는데, 열어 볼
             // 이유를 모르는 사람에게는 없는 것과 같습니다.
-            let _ = app.emit("gravitask://update-available", update.version.clone());
+            let _ = app.emit("gravitydue://update-available", update.version.clone());
             log::info!("새 버전 v{} 발견", update.version);
         }
         Ok(None) => {}
@@ -264,10 +265,10 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
             move |chunk, total| {
                 got += chunk as u64;
                 let pct = total.map(|t| (got as f64 / t as f64 * 100.0).round() as u32);
-                let _ = progress.emit("gravitask://update-progress", pct);
+                let _ = progress.emit("gravitydue://update-progress", pct);
             },
             move || {
-                let _ = done.emit("gravitask://update-progress", 100u32);
+                let _ = done.emit("gravitydue://update-progress", 100u32);
             },
         )
         .await
@@ -418,7 +419,7 @@ fn forget_calendar_url(handle: String) -> Result<(), String> {
 #[tauri::command(async)]
 fn export_backup(app: AppHandle, text: String) -> Result<String, String> {
     let dir = app.path().download_dir().map_err(|e| e.to_string())?;
-    let stem = format!("Gravitask-{}", chrono::Local::now().format("%Y-%m-%d"));
+    let stem = format!("GravityDue-{}", chrono::Local::now().format("%Y-%m-%d"));
     let path = backup::write_new(&dir, &stem, &text)?;
     Ok(path.file_name().unwrap_or_default().to_string_lossy().into_owned())
 }
@@ -510,7 +511,7 @@ fn build_tray(app: &tauri::App, state: Arc<WidgetState>) -> tauri::Result<()> {
     #[cfg(not(target_os = "macos"))]
     let tray = tray.icon(app.default_window_icon().unwrap().clone());
 
-    tray.tooltip("Gravitask")
+    tray.tooltip("GravityDue")
         .menu(&menu)
         .on_menu_event(move |app, event| {
             let Some(window) = app.get_webview_window("main") else {
@@ -555,6 +556,12 @@ fn build_tray(app: &tauri::App, state: Arc<WidgetState>) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    if let Err(err) = migrate::run(&context.config().identifier) {
+        migrate::explain(&err);
+        return;
+    }
+
     let builder = tauri::Builder::default();
 
     // 두 번 뜨지 않게 합니다.
@@ -632,7 +639,7 @@ pub fn run() {
                         let _ = window.set_focus();
                         // 창을 띄우는 것만으로는 부족합니다. 입력칸에 커서까지
                         // 가 있어야 바로 타이핑할 수 있습니다.
-                        let _ = window.emit("gravitask://focus-input", ());
+                        let _ = window.emit("gravitydue://focus-input", ());
                     }
                 })
                 .build(),
@@ -754,7 +761,7 @@ pub fn run() {
 
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while running tauri application")
         .run(|_handle, _event| {
             // 트레이 아이콘을 잃었을 때 위젯을 되찾는 길.

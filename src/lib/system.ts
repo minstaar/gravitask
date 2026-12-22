@@ -10,8 +10,8 @@ import { isMac } from './platform';
 
 const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-export const UPDATE_PROGRESS = 'gravitask://update-progress';
-export const UPDATE_AVAILABLE = 'gravitask://update-available';
+export const UPDATE_PROGRESS = 'gravitydue://update-progress';
+export const UPDATE_AVAILABLE = 'gravitydue://update-available';
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T | null> {
   if (!inTauri) return null;

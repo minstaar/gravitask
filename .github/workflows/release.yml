@@ -45,14 +45,14 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: 'Gravitask ${{ github.ref_name }}'
+          releaseName: 'GravityDue ${{ github.ref_name }}'
           releaseBody: |
             ### Windows
 
-            Assets에서 `Gravitask_<버전>_x64-setup.exe`를 받아 실행하세요.
+            Assets에서 `GravityDue_<버전>_x64-setup.exe`를 받아 실행하세요.
             Windows 코드 서명이 없어 SmartScreen 경고가 표시될 수 있습니다.
 
-            [변경 내역](https://github.com/minstaar/gravitask/blob/main/CHANGELOG.md)
+            [변경 내역](https://github.com/minstaar/gravitydue/blob/main/CHANGELOG.md)
           releaseDraft: true
           prerelease: false
           args: --bundles nsis

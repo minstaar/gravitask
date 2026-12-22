@@ -1605,11 +1605,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "gravitask"
+name = "gravitydue"
 version = "0.1.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "dirs 6.0.0",
  "ical",
  "keyring",
  "log",

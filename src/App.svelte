@@ -984,7 +984,7 @@
     if (!inTauri) return;
     let stop: (() => void) | undefined;
     void import('@tauri-apps/api/event').then(({ listen }) =>
-      listen('gravitask://focus-input', () => {
+      listen('gravitydue://focus-input', () => {
         // 이 단축키는 언제나 같은 상태를 보장합니다 — 빈 입력칸, 커서,
         // 추가 준비. 수정 중이었다면 놓습니다.
         //
@@ -1381,12 +1381,12 @@
             <rect x="24" y="76" width="52" height="13" rx="6" />
           </g>
         </svg>
-        GRAVITASK
+        GRAVITYDUE
       </span>
 
       <!--
         버튼 하나만 둡니다. 75% 배율에서 위젯이 300px까지 좁아지는데
-        GRAVITASK에 버튼이 둘이면 붐빕니다. 배율 조절도 패널 안으로 옮겼습니다 —
+        GRAVITYDUE에 버튼이 둘이면 붐빕니다. 배율 조절도 패널 안으로 옮겼습니다 —
         '주제 편집'이라는 이름 아래 주제 아닌 것들이 들어가면 이름이 거짓말이 되므로
         버튼은 '설정'이고, 갈래는 패널 안에서 나눕니다.
       -->

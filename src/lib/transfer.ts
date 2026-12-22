@@ -83,7 +83,7 @@ export async function exportBackup(): Promise<string> {
 const MAX_BYTES = 50 * 1024 * 1024;
 
 export async function readBackupFile(file: File): Promise<Backup> {
-  if (file.size > MAX_BYTES) throw new BackupError('Gravitask에서 내보낸 파일이 아닙니다.');
+  if (file.size > MAX_BYTES) throw new BackupError('GravityDue에서 내보낸 파일이 아닙니다.');
   return parseBackup(await file.text());
 }
 

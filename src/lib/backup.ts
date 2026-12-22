@@ -15,7 +15,9 @@ import type { ArchivedTask, Category, Task } from './types.ts';
  * 있는 것을 더합니다.
  */
 
-const FORMAT = 'gravitask-backup';
+const FORMAT = 'gravitydue-backup';
+/** 이름을 바꾸기 전(Gravitask 1.0.x)에 내보낸 파일. 계속 읽습니다 */
+const OLD_FORMAT = 'gravitask-backup';
 const VERSION = 1;
 
 /** 알림 설정. settings.ts의 Settings와 같은 모양이지만 값은 여기서 검사합니다 */
@@ -126,14 +128,14 @@ export function parseBackup(text: string): Backup {
     // 메모장으로 열었다 저장하면 앞에 BOM이 붙습니다.
     raw = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
-    throw new BackupError('Gravitask에서 내보낸 파일이 아니거나 손상됐습니다.');
+    throw new BackupError('GravityDue에서 내보낸 파일이 아니거나 손상됐습니다.');
   }
-  if (!isObject(raw) || raw.format !== FORMAT) {
-    throw new BackupError('Gravitask에서 내보낸 파일이 아닙니다.');
+  if (!isObject(raw) || (raw.format !== FORMAT && raw.format !== OLD_FORMAT)) {
+    throw new BackupError('GravityDue에서 내보낸 파일이 아닙니다.');
   }
   if (!isIntIn(raw.version, 1, Number.MAX_SAFE_INTEGER)) return bad('버전');
   if (raw.version > VERSION) {
-    throw new BackupError('더 새로운 버전에서 내보낸 파일입니다. Gravitask를 업데이트해 주세요.');
+    throw new BackupError('더 새로운 버전에서 내보낸 파일입니다. GravityDue를 업데이트해 주세요.');
   }
 
   const categories = parseList(raw.categories, '주제', (v, where) => {

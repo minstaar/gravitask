@@ -4,7 +4,7 @@
  *   npm run msix          스토어에 올릴 패키지. 파트너 센터의 앱 ID가 필요합니다
  *   npm run msix:test     이 PC에 설치해 볼 패키지. 앱 식별자가 달라 설치본과 섞이지 않습니다
  *
- * 결과: src-tauri/target/msix/<store|test>/Gravitask_<버전>_x64.msix (서명 없음)
+ * 결과: src-tauri/target/msix/<store|test>/GravityDue_<버전>_x64.msix (서명 없음)
  */
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -42,17 +42,17 @@ const msixVersion = packageVersion(version);
 
 const identity = test
   ? {
-      name: 'minstaar.Gravitask.Test',
+      name: 'minstaar.GravityDue.Test',
       // 서명 없는 패키지를 설치하려면 게시자에 이 OID가 있어야 합니다.
-      publisher: 'CN=GravitaskTest, OID.2.25.311729368913984317654407730594956997722=1',
-      publisherDisplayName: 'Gravitask Test',
-      displayName: 'Gravitask Test',
+      publisher: 'CN=GravityDueTest, OID.2.25.311729368913984317654407730594956997722=1',
+      publisherDisplayName: 'GravityDue Test',
+      displayName: 'GravityDue Test',
     }
   : {
       name: process.env.MSIX_IDENTITY_NAME,
       publisher: process.env.MSIX_PUBLISHER,
       publisherDisplayName: process.env.MSIX_PUBLISHER_DISPLAY_NAME,
-      displayName: 'Gravitask',
+      displayName: 'GravityDue',
     };
 
 if (!identity.name || !identity.publisher || !identity.publisherDisplayName) {
@@ -105,7 +105,7 @@ if (test) {
         windows: [
           {
             ...window,
-            title: 'Gravitask Test',
+            title: 'GravityDue Test',
             // 앞쪽은 Tauri 기본값입니다. 뒤쪽으로 웹뷰에 붙어 기능을 시험합니다.
             additionalBrowserArgs:
               '--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9333',
@@ -117,7 +117,7 @@ if (test) {
   args.push('--config', config);
 }
 execFileSync(process.execPath, args, { cwd: root, stdio: 'inherit' });
-copyFileSync(join(tauriDir, 'target', 'release', 'gravitask.exe'), join(layout, 'gravitask.exe'));
+copyFileSync(join(tauriDir, 'target', 'release', 'gravitydue.exe'), join(layout, 'gravitydue.exe'));
 
 // 2. 매니페스트와 그림
 const values = {
@@ -143,6 +143,6 @@ for (const name of [
 }
 
 // 3. 포장. makeappx가 매니페스트도 함께 검사합니다.
-const msix = join(out, `Gravitask_${msixVersion}_x64.msix`);
+const msix = join(out, `GravityDue_${msixVersion}_x64.msix`);
 execFileSync(packer, ['pack', '/o', '/d', layout, '/p', msix], { stdio: 'inherit' });
 console.log(`\n${msix}`);

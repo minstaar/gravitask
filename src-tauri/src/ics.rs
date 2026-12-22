@@ -85,7 +85,11 @@ const MAX_UPCOMING_PER_SERIES: usize = 2;
 ///
 /// 바뀌지 않는 것: 주소는 여기서만 꺼내 씁니다. 프런트로 돌려주지 않습니다 —
 /// 웹뷰에 두지 않는 것이 애초에 Rust에서 가져오기로 한 이유의 절반이었습니다.
-const KEYRING_SERVICE: &str = "gravitask-calendar";
+const KEYRING_SERVICE: &str = "gravitydue-calendar";
+
+/// 이름을 바꾸기 전(Gravitask 1.0.x까지)에 등록한 주소가 있는 곳. 새 이름에 없을 때
+/// 여기서 가져옵니다. 예전 항목은 연결을 해제할 때 함께 지웁니다.
+const OLD_KEYRING_SERVICE: &str = "gravitask-calendar";
 
 /// 한 번 꺼낸 주소는 이 프로세스가 사는 동안 들고 있습니다.
 ///
@@ -129,32 +133,43 @@ pub fn forget_url(handle: &str) -> Result<(), String> {
 
 #[cfg(windows)]
 mod store {
-    use super::KEYRING_SERVICE;
+    use super::{KEYRING_SERVICE, OLD_KEYRING_SERVICE};
 
-    fn entry(handle: &str) -> Result<keyring::Entry, String> {
-        keyring::Entry::new(KEYRING_SERVICE, handle)
+    fn entry(service: &str, handle: &str) -> Result<keyring::Entry, String> {
+        keyring::Entry::new(service, handle)
             .map_err(|e| format!("자격 증명 저장소를 열지 못했습니다: {e}"))
     }
 
     pub fn save(handle: &str, url: &str) -> Result<(), String> {
-        entry(handle)?
+        entry(KEYRING_SERVICE, handle)?
             .set_password(url)
             .map_err(|e| format!("주소를 저장하지 못했습니다: {e}"))
     }
 
     pub fn read(handle: &str) -> Result<String, String> {
-        entry(handle)?
+        if let Ok(url) = entry(KEYRING_SERVICE, handle)?.get_password() {
+            return Ok(url);
+        }
+        let url = entry(OLD_KEYRING_SERVICE, handle)?
             .get_password()
-            .map_err(|_| "저장된 주소를 찾을 수 없습니다. 캘린더를 다시 연결해 주세요.".to_string())
+            .map_err(|_| "저장된 주소를 찾을 수 없습니다. 캘린더를 다시 연결해 주세요.".to_string())?;
+        // 옮겨 적지 못해도 주소는 있으니 씁니다. 다음에 다시 옮깁니다.
+        if let Err(err) = save(handle, &url) {
+            log::warn!("{err}");
+        }
+        Ok(url)
     }
 
     pub fn forget(handle: &str) -> Result<(), String> {
-        match entry(handle)?.delete_credential() {
-            Ok(()) => Ok(()),
-            // 이미 없으면 지운 것과 같습니다
-            Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(format!("주소를 지우지 못했습니다: {e}")),
+        // 예전 것부터 지웁니다. 새것만 지워지면 다음에 예전 것이 되살아납니다.
+        for service in [OLD_KEYRING_SERVICE, KEYRING_SERVICE] {
+            match entry(service, handle)?.delete_credential() {
+                // 이미 없으면 지운 것과 같습니다
+                Ok(()) | Err(keyring::Error::NoEntry) => {}
+                Err(e) => return Err(format!("주소를 지우지 못했습니다: {e}")),
+            }
         }
+        Ok(())
     }
 }
 
@@ -166,7 +181,7 @@ mod store {
     use std::path::PathBuf;
     use std::sync::OnceLock;
 
-    use super::KEYRING_SERVICE;
+    use super::OLD_KEYRING_SERVICE;
 
     static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
 
@@ -219,7 +234,7 @@ mod store {
             return Ok(url.clone());
         }
 
-        let moved = keyring::Entry::new(KEYRING_SERVICE, handle)
+        let moved = keyring::Entry::new(OLD_KEYRING_SERVICE, handle)
             .ok()
             .and_then(|e| e.get_password().ok());
 
@@ -227,7 +242,7 @@ mod store {
             log::info!("캘린더 주소를 키체인에서 파일로 옮깁니다");
             save(handle, &url)?;
             // 옮겼으니 키체인 쪽은 지웁니다. 남겨 두면 다음 판이 또 물어봅니다.
-            if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, handle) {
+            if let Ok(entry) = keyring::Entry::new(OLD_KEYRING_SERVICE, handle) {
                 let _ = entry.delete_credential();
             }
             return Ok(url);
@@ -242,7 +257,7 @@ mod store {
             write(&map)?;
         }
         // 아직 옮겨오지 않은 예전 항목이 남아 있을 수 있습니다.
-        if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, handle) {
+        if let Ok(entry) = keyring::Entry::new(OLD_KEYRING_SERVICE, handle) {
             let _ = entry.delete_credential();
         }
         Ok(())
@@ -275,7 +290,7 @@ pub async fn fetch(url: &str) -> Result<String, String> {
         .build()
         .map_err(|e| format!("연결을 준비하지 못했습니다: {e}"))?
         .get(&normalized)
-        .header("User-Agent", "Gravitask")
+        .header("User-Agent", "GravityDue")
         .send()
         .await
         .map_err(describe)?;

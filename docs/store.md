@@ -14,7 +14,7 @@ Windows SDK의 `makeappx.exe`가 필요합니다. Visual Studio Build Tools와 �
 npm run msix:test
 ```
 
-`src-tauri/target/msix/test`에 패키지가 생깁니다. 앱 식별자가 `io.github.minstaar.gravitask.msixtest`라서 쓰던 설치본과 할 일이나 실행 상태가 섞이지 않습니다. 시험 패키지는 웹뷰 디버그 포트(9333)를 열어 두므로 배포하지 마세요.
+`src-tauri/target/msix/test`에 패키지가 생깁니다. 앱 식별자가 `io.github.minstaar.gravitydue.msixtest`라서 쓰던 설치본과 할 일이나 실행 상태가 섞이지 않습니다. 시험 패키지는 웹뷰 디버그 포트(9333)를 열어 두므로 배포하지 마세요.
 
 서명이 없어도 Windows 11의 **관리자 PowerShell**에서 설치할 수 있습니다. 인증서를 등록하거나 개발자 모드를 켤 필요가 없습니다.
 
@@ -22,10 +22,10 @@ npm run msix:test
 Add-AppxPackage -AllowUnsigned (Get-Item src-tauri\target\msix\test\*.msix).FullName
 ```
 
-시작 메뉴에서 `Gravitask Test`를 실행합니다. 지울 때는 다음 명령을 씁니다.
+시작 메뉴에서 `GravityDue Test`를 실행합니다. 지울 때는 다음 명령을 씁니다.
 
 ```powershell
-Get-AppxPackage minstaar.Gravitask.Test | Remove-AppxPackage
+Get-AppxPackage minstaar.GravityDue.Test | Remove-AppxPackage
 ```
 
 다른 MSIX 앱(예: Claude 데스크톱)의 터미널에서 확인할 때는 주의하세요. 그 터미널에서 보이는 `%APPDATA%`와 레지스트리는 그 앱의 전용 사본일 수 있습니다.
@@ -45,7 +45,7 @@ npm run msix
 
 패키지 버전은 `package.json`의 버전 뒤에 `.0`을 붙인 값입니다. `1.0.0`은 `1.0.0.0`, `1.0.1`은 `1.0.1.0`이 됩니다. 넷째 자리는 스토어가 쓰므로 0으로 둡니다.
 
-스토어는 첫 자리가 0인 버전을 받지 않습니다. 그래서 v0.9.0은 GitHub에서만 공개하고, **스토어에는 1.0.0을 처음으로 제출합니다.** 0.x에서 `npm run msix`를 실행하면 빌드하기 전에 멈춥니다. Windows는 0.x 패키지도 설치하므로 `npm run msix:test`는 0.x에서도 쓸 수 있습니다.
+스토어는 첫 자리가 0인 버전을 받지 않습니다. 그래서 v0.9.0은 GitHub에서만 공개하고, **스토어에는 1.1.0을 처음으로 제출합니다.** 0.x에서 `npm run msix`를 실행하면 빌드하기 전에 멈춥니다. Windows는 0.x 패키지도 설치하므로 `npm run msix:test`는 0.x에서도 쓸 수 있습니다.
 
 ## 스토어 버전에서 달라지는 점
 
@@ -61,7 +61,7 @@ npm run msix
 
 ## 저장 위치와 갈아타기
 
-패키지 앱은 `%APPDATA%`와 패키지 전용 폴더를 겹쳐서 봅니다. 어느 쪽을 쓰는지는 앱의 데이터 폴더(`io.github.minstaar.gravitask`)가 어디에 있느냐로 갈립니다. Windows 11(빌드 26300)에서 확인한 동작은 다음과 같습니다.
+패키지 앱은 `%APPDATA%`와 패키지 전용 폴더를 겹쳐서 봅니다. 어느 쪽을 쓰는지는 앱의 데이터 폴더(`io.github.minstaar.gravitydue`)가 어디에 있느냐로 갈립니다. Windows 11(빌드 26300)에서 확인한 동작은 다음과 같습니다.
 
 | 데이터 폴더가 있는 곳 | 있던 파일 | 새로 만드는 파일 |
 | --- | --- | --- |
@@ -69,28 +69,30 @@ npm run msix
 | 어디에도 없음 | | 전용 폴더에 데이터 폴더부터 새로 생김 |
 | 양쪽 모두 | 이름이 같으면 전용 폴더의 파일을 읽음 | 전용 폴더에 생김 |
 
-위의 두 줄은 Gravitask 시험 패키지로, 마지막 줄은 다른 패키지 앱 안에서 시험 폴더로 확인했습니다.
+위의 두 줄은 GravityDue 시험 패키지로, 마지막 줄은 다른 패키지 앱 안에서 시험 폴더로 확인했습니다.
 
 [Microsoft 문서](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes)는 새로 만드는 파일이 모두 전용 폴더로 간다고 설명합니다. 첫 줄의 결과는 이 설명과 다르므로 다른 Windows 버전에서는 달라질 수 있습니다. 그래도 있던 파일을 그대로 쓴다는 점은 문서와 같습니다(Windows 10 1903부터).
 
-Gravitask에서는 이렇게 됩니다.
+GravityDue에서는 이렇게 됩니다.
 
 | 상황 | 할 일이 저장되는 곳 | 스토어 앱을 지우면 |
 | --- | --- | --- |
-| 설치본을 쓰던 PC | 원래의 `%APPDATA%\io.github.minstaar.gravitask` | 남음 |
+| GravityDue 설치본을 쓰던 PC | 원래의 `%APPDATA%\io.github.minstaar.gravitydue` | 남음 |
+| Gravitask 1.0.x를 쓰던 PC | 패키지 전용 폴더. 처음 켤 때 예전 폴더에서 복사 | 함께 지워짐. 예전 폴더는 남음 |
 | 처음 설치한 PC | `%LOCALAPPDATA%\Packages\<패키지>\LocalCache\Roaming` | 함께 지워짐 |
 
 시험에서는 설치본이 남긴 것처럼 만든 할 일이 스토어 버전의 첫 화면에 바로 나왔습니다. 할 일을 완료하자 그때 처음 만들어진 완료 기록 파일도 원래 폴더에 생겼습니다. 따라서 **가져오기 기능 없이도 기존 할 일이 이어집니다.** 캘린더 주소도 Windows 자격 증명 저장소를 함께 쓰므로 이어질 것으로 봅니다.
 
-남는 위험은 두 가지입니다. 둘 다 `설정 → 백업`에서 미리 내보낸 파일이 있으면 되찾을 수 있습니다.
+남는 위험은 세 가지입니다. 모두 `설정 → 백업`에서 미리 내보낸 파일이 있으면 되찾을 수 있습니다.
 
 1. **설치본을 지울 때 "앱 데이터 삭제"를 고르면 할 일이 지워집니다.** 스토어 버전이 같은 폴더를 쓰기 때문입니다. 스토어 설명과 릴리스 안내에 이 선택을 끄라고 적어야 합니다.
 2. **스토어 버전을 먼저 쓴 PC에 설치본을 나중에 깔면 할 일이 둘로 갈라집니다.** 설치본은 패키지 전용 폴더를 볼 수 없습니다. 한쪽에서 내보내 다른 쪽에서 가져오면 합쳐집니다.
+3. **Gravitask 1.0.x를 켜 둔 채 스토어 버전을 켜면 위젯이 둘 뜹니다.** 식별자가 달라 서로를 알아보지 못합니다. 복사한 뒤에 예전 위젯에 적은 할 일은 넘어오지 않으므로 Gravitask를 먼저 종료해야 합니다.
 
 제안하는 갈아타기 순서는 다음과 같습니다.
 
 1. 설치본의 `설정 → 백업`에서 할 일을 내보내 둡니다.
-2. 설치본을 종료하고 스토어 버전을 설치해 할 일이 보이는지 확인합니다. 설치본이 켜져 있으면 스토어 버전은 새로 뜨지 않고 켜져 있던 위젯만 앞으로 나옵니다.
+2. 설치본을 종료하고 스토어 버전을 설치해 할 일이 보이는지 확인합니다. GravityDue 설치본이 켜져 있으면 스토어 버전은 새로 뜨지 않고 켜져 있던 위젯만 앞으로 나옵니다.
 3. "앱 데이터 삭제"를 끈 채로 설치본을 제거합니다. 설치본의 자동 실행 값도 이때 지워집니다.
 4. 스토어 버전의 설정에서 자동 실행을 다시 켭니다.
 
@@ -100,7 +102,7 @@ Gravitask에서는 이렇게 됩니다.
 
 ## 확인 결과
 
-2026년 12월 22일 Windows 11(빌드 26300)에서 서명 없는 시험 패키지로 확인했습니다. 처음에는 0.8.1 코드로 확인했고, 저장 방식을 바꾼 1.0.0에서 설치, 첫 실행, 다시 실행, 기존 할 일 이어받기, 자동 실행 켜기와 끄기, 알림 보내기를 다시 확인했습니다.
+2026년 12월 22일 Windows 11(빌드 26300)에서 서명 없는 시험 패키지로 확인했습니다. 처음에는 0.8.1 코드로 확인했고, 저장 방식을 바꾼 1.0.0에서 설치, 첫 실행, 다시 실행, 기존 할 일 이어받기, 자동 실행 켜기와 끄기, 알림 보내기를 다시 확인했습니다. 이름과 식별자를 바꾼 1.1.0에서는 12월 23일에 설치, 할 일 이어받기, 자동 실행, 알림, WACK을 다시 확인했습니다.
 
 | 항목 | 결과 | 확인한 방법 |
 | --- | --- | --- |
@@ -109,7 +111,7 @@ Gravitask에서는 이렇게 됩니다.
 | 사용자가 Windows에서 끈 경우의 안내 | 됨 | 작업 상태 값을 직접 바꿔 재현 |
 | 로그인할 때 실제로 실행되는지 | **확인 못 함** | 로그아웃이 필요함 |
 | 업데이트 숨김 | 됨 | 업데이트 명령이 거절되고 플러그인이 없음 |
-| 기존 할 일 이어받기 | 됨 | 설치본 역할의 데이터를 미리 만들어 확인. 실제 설치본의 데이터로는 해 보지 않음 |
+| 기존 할 일 이어받기 | 됨 | Gravitask 폴더에 데이터를 미리 만들어 확인. 1.1.0이 처음 켜질 때 전용 폴더로 복사했고 원본은 남음. 실제 설치본의 데이터로는 해 보지 않음 |
 | 알림 | 됨 | 알림 센터 기록에 남음. 같은 때 플러그인으로 보낸 알림은 남지 않음 |
 | 알림을 눌렀을 때 | **확인 못 함** | |
 | 캘린더 주소 저장, 삭제 | 됨 | 패키지 밖에서도 같은 자격 증명이 보임. 실제 캘린더 동기화는 해 보지 않음 |
@@ -131,32 +133,49 @@ Gravitask에서는 이렇게 됩니다.
 - 실제 설치본의 할 일을 `설정 → 백업`으로 내보낸 뒤, 위의 순서대로 스토어 버전으로 갈아타기를 한 번 시험합니다. 지금까지는 시험용 데이터로만 확인했습니다.
 - WebView2가 없는 PC에서는 앱이 뜨지 않습니다. NSIS 설치 파일은 WebView2를 받아 설치하지만 MSIX는 하지 않습니다. Windows 11에는 들어 있으므로 Windows 10에서 확인이 필요합니다.
 - 위의 "확인 못 함" 항목을 실제 PC에서 확인합니다.
-- 1366×768 이상의 PNG 스크린샷을 한 장 이상 준비합니다.
 
 ## 제출 화면에 넣을 내용
 
-개인정보처리방침 주소는 `https://github.com/minstaar/gravitask/blob/main/PRIVACY.md`입니다.
+개인정보처리방침 주소는 `https://github.com/minstaar/gravitydue/blob/main/PRIVACY.md`입니다.
 
 ### 설명
 
-> 마감이 다가올수록 카드가 아래로 내려옵니다. Gravitask는 할 일과 캘린더 일정을 바탕화면 한곳에 모아, 무엇이 급한지 한눈에 보여 주는 위젯입니다.
->
-> - "보고서 내일 오후 6시"처럼 문장으로 적으면 날짜와 시각을 알아서 읽습니다.
-> - "매주 월수금 운동"처럼 반복되는 할 일도 한 줄로 추가합니다.
-> - 구글 캘린더와 애플 캘린더의 일정을 함께 봅니다.
-> - 마감 24시간 전과 1시간 전에 알려 줍니다.
-> - 다른 창을 가리지 않고 바탕화면에 머무르며, Ctrl+Alt+G로 바로 부를 수 있습니다.
-> - 회원 가입이 없고, 할 일은 내 PC에만 저장됩니다.
->
-> 앱을 제거하면 할 일도 함께 삭제될 수 있습니다. 제거하기 전에 설정 → 백업에서 할 일을 내보내 주세요.
+```text
+할 일과 마감을 바탕화면에서 한눈에!
+
+GravityDue는 할 일과 캘린더 일정을 한곳에서 관리하는 바탕화면 위젯입니다.
+마감이 가까운 일일수록 중력에 끌리듯 아래쪽으로 내려와 급한 일부터 쉽게 확인할 수 있습니다.
+과제, 업무, 약속까지 잊지 말고 챙겨 보세요.
+
+[주요 기능]
+- 간편한 할 일 등록: "보고서 내일 오후 6시"처럼 입력하면 날짜와 시간이 자동으로 설정됩니다.
+- 반복 설정: "매주 월수금 운동", "매월 1일 월세"처럼 반복되는 일도 한 번에 등록할 수 있습니다.
+- 주제별 관리: 업무, 학업, 생활 등 원하는 주제로 나누어 관리할 수 있습니다.
+- 캘린더 연동: 구글 캘린더와 애플 캘린더의 일정을 함께 볼 수 있습니다.
+- 마감 알림: 마감 24시간 전과 1시간 전에 알려 드립니다.
+- 바탕화면 위젯: 다른 창을 가리지 않으며, 단축키(Ctrl+Alt+G)로 바로 열 수 있습니다.
+- 백업: 할 일을 파일로 저장하고 다른 PC에서 불러올 수 있습니다.
+
+회원가입 없이 무료로 이용하세요. 등록한 할 일은 내 PC에만 저장됩니다.
+
+[주의사항]
+- 앱을 삭제하면 등록한 할 일도 함께 삭제될 수 있습니다. 삭제하기 전에 [설정 > 백업]에서 할 일을 내보내 주세요.
+- 캘린더를 연동하려면 [설정 > 캘린더 연동]에 캘린더 주소를 등록해 주세요. 일정 수정은 원래 쓰던 캘린더에서 할 수 있습니다.
+
+Feel the gravity of your deadlines.
+```
+
+### 간단한 설명
+
+> 할 일과 마감을 한눈에! 바탕화면에서 간편하게 관리하는 할 일 위젯입니다. 구글·애플 캘린더 연동과 마감 알림을 지원합니다.
 
 ### runFullTrust가 필요한 이유
 
-> Gravitask is a Win32 desktop widget. It keeps its window just above the desktop, and uses a notification area icon and a global keyboard shortcut. These features require full trust.
+> GravityDue is a Win32 desktop widget. It keeps its window just above the desktop, and uses a notification area icon and a global keyboard shortcut. These features require full trust.
 
 ### 심사 담당자에게 남길 말
 
-> No account is required. The widget appears on the desktop behind other windows. If you cannot see it, press Ctrl+Alt+G or use the Gravitask icon in the notification area.
+> No account is required. The widget appears on the desktop behind other windows. If you cannot see it, press Ctrl+Alt+G or use the GravityDue icon in the notification area.
 
 ## 참고 문서
 

@@ -79,6 +79,11 @@ const names = (list: Category[]) => list.map((c) => c.name).join('/');
 const text = serializeBackup(backup, '0.9.0');
 check('쓰고 읽으면 같다', parseBackup(text), backup);
 check('BOM이 붙어도 읽는다', parseBackup('\uFEFF' + text), backup);
+check(
+  'Gravitask에서 내보낸 파일도 읽는다',
+  parseBackup(text.replace('gravitydue-backup', 'gravitask-backup')),
+  backup
+);
 
 // ---- 빈 곳에 가져오기 ----
 const fresh = merge(empty, parseBackup(text));

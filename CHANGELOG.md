@@ -1,10 +1,11 @@
 # 변경 내역
 
-## [v1.0.1](https://github.com/minstaar/gravitask/releases/tag/v1.0.1)
+## [v1.1.0](https://github.com/minstaar/gravitydue/releases/tag/v1.1.0)
 
+- 앱 이름을 Gravitask에서 GravityDue(그래비티듀)로 바꿨습니다. 할 일과 설정, 캘린더, 바로가기, 자동 실행은 업데이트할 때 그대로 이어집니다. 예전 데이터 폴더는 지우지 않고 남겨 둡니다.
 - 앱을 켜거나 인터넷에 다시 연결되면 캘린더를 바로 동기화합니다. 전에는 앱을 켜고 20분이 지나야 새 일정이 나타났습니다.
 
-## [v1.0.0](https://github.com/minstaar/gravitask/releases/tag/v1.0.0)
+## [v1.0.0](https://github.com/minstaar/gravitydue/releases/tag/v1.0.0)
 
 - `설정 → 백업`에서 할 일, 주제, 완료 기록, 알림 설정을 파일로 내보내고 가져올 수 있습니다.
 - 저장 중에 컴퓨터가 꺼져도 할 일이 사라지지 않습니다. 저장 파일이 손상되면 백업으로 복구하고 화면에 알립니다.
@@ -18,7 +19,7 @@
 - 숨긴 위젯을 단축키로 불러오면 다른 창 뒤에 제대로 놓입니다.
 - 화면 문구를 다듬고, 업데이트나 자동 실행 설정에 실패하면 이유를 표시합니다.
 
-## [v0.9.0](https://github.com/minstaar/gravitask/releases/tag/v0.9.0)
+## [v0.9.0](https://github.com/minstaar/gravitydue/releases/tag/v0.9.0)
 
 - 왼쪽 가장자리를 끌어서도 한 화면에 보이는 주제 수를 조절할 수 있습니다. 모니터마다 화면 배율이 다르면 오른쪽만 됩니다.
 - 주제를 6개까지 펼쳐도 한 열의 너비가 그대로입니다. 전에는 5개부터 위젯은 넓어지지 않고 열만 좁아졌습니다.
@@ -28,15 +29,15 @@
 - 높이를 최소로 줄였다가 다시 늘릴 때 처음에 반응하지 않던 문제를 수정했습니다.
 - 아래쪽 크기 조절 막대를 가장자리에 붙이고 불필요한 여백을 줄였습니다.
 
-## [v0.8.1](https://github.com/minstaar/gravitask/releases/tag/v0.8.1)
+## [v0.8.1](https://github.com/minstaar/gravitydue/releases/tag/v0.8.1)
 
 - 위젯 너비를 줄일 때 배경도 보이는 열에 맞춰 함께 줄어들도록 수정했습니다.
 
-## [v0.8.0](https://github.com/minstaar/gravitask/releases/tag/v0.8.0)
+## [v0.8.0](https://github.com/minstaar/gravitydue/releases/tag/v0.8.0)
 
 - 오른쪽 가장자리를 끌어 한 화면에 보이는 주제 수와 위젯 너비를 조절할 수 있습니다.
 
-## [v0.7.0](https://github.com/minstaar/gravitask/releases/tag/v0.7.0)
+## [v0.7.0](https://github.com/minstaar/gravitydue/releases/tag/v0.7.0)
 
 - 아래쪽 가장자리를 끌어 위젯의 표시 높이를 조절할 수 있습니다.
 - Windows 설치 후 앱 목록에 게시자가 `minstaar`로 표시됩니다.

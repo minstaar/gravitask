@@ -38,7 +38,7 @@
   </Capabilities>
 
   <Applications>
-    <Application Id="App" Executable="gravitask.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="App" Executable="gravitydue.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="{{DISPLAY_NAME}}"
         Description="마감이 다가오는 걸 느끼게 하는 바탕화면 할 일 위젯"
@@ -52,8 +52,8 @@
           설치만으로 켜지지 않게 Enabled를 false로 둡니다. 설정 화면의 스위치가 켭니다.
           TaskId는 src/packaged.rs의 STARTUP_TASK_ID와 같아야 합니다.
         -->
-        <desktop:Extension Category="windows.startupTask" Executable="gravitask.exe" EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="GravitaskStartup" Enabled="false" DisplayName="{{DISPLAY_NAME}}" />
+        <desktop:Extension Category="windows.startupTask" Executable="gravitydue.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="GravityDueStartup" Enabled="false" DisplayName="{{DISPLAY_NAME}}" />
         </desktop:Extension>
       </Extensions>
     </Application>

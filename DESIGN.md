@@ -1,4 +1,4 @@
-# Gravitask 설계 노트
+# GravityDue 설계 노트
 
 여러 주제에 흩어진 할 일의 마감을 한 화면에서 비교하고, 바탕화면에서 바로 입력할 수 있도록 설계했습니다. [설치와 사용법](README.md) · [배포](docs/release.md)
 
