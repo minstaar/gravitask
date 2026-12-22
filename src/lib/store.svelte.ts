@@ -160,14 +160,11 @@ export async function removeCalendar(id: string): Promise<void> {
 /**
  * 주기적으로 받아 옵니다. 해제 함수를 반환.
  *
- * 첫 동기화를 다음 틱으로 미루는 것이 중요합니다. 이 함수는 $effect 안에서
- * 불리는데, 여기서 calendars.list를 곧바로 읽으면 그 읽기가 effect의 의존성이
- * 됩니다. 그런데 동기화 결과는 다시 calendars.list에 쓰이므로 — 읽고, 쓰고,
- * 다시 도는 고리가 생깁니다. 캘린더가 없을 때는 쓸 일이 없어 멀쩡하다가
- * 하나를 붙이는 순간 화면이 멈춥니다. 게다가 매 바퀴 setInterval이 하나씩
- * 쌓입니다.
- *
- * 타이머 콜백은 effect 본문 밖이라 거기서 읽는 것은 추적되지 않습니다.
+ * 첫 동기화는 여기서 하지 않고 init이 목록을 읽은 뒤에 합니다. 이 함수는
+ * $effect 안에서 불리는데, 여기서 calendars.list를 곧바로 읽으면 그 읽기가
+ * effect의 의존성이 됩니다. 동기화 결과는 다시 calendars.list에 쓰이므로 읽고,
+ * 쓰고, 다시 도는 고리가 생겨 화면이 멈춥니다. 콜백 안에서 읽는 것은 추적되지
+ * 않습니다.
  */
 /**
  * 예전 판이 목록에 평문으로 적어 둔 주소를 자격 증명 저장소로 옮깁니다.
@@ -198,11 +195,13 @@ async function migrateCalendarUrls(list: Subscription[]): Promise<Subscription[]
 }
 
 export function startCalendarPolling(): () => void {
-  const kick = setTimeout(() => void syncCalendars(), 0);
-  const timer = setInterval(() => void syncCalendars(), POLL_MS);
+  const sync = () => void syncCalendars();
+  const timer = setInterval(sync, POLL_MS);
+  // 로그인하자마자 켜지면 인터넷이 아직 없을 수 있습니다. 붙는 대로 받습니다.
+  window.addEventListener('online', sync);
   return () => {
-    clearTimeout(kick);
     clearInterval(timer);
+    window.removeEventListener('online', sync);
   };
 }
 
@@ -335,6 +334,8 @@ export async function init(): Promise<void> {
   // 성공해야 채워집니다.
   await Promise.all(calendars.list.map((sub) => attach(sub).restore()));
   if (calendars.list.length > 0) await refresh();
+  // 목록을 읽은 뒤라야 받을 캘린더를 압니다. 먼저 부르면 다음 차례는 20분 뒤입니다.
+  void syncCalendars();
 
   const savedPerPage = await readJson<number>(PER_PAGE_KEY);
   if (savedPerPage) view.perPage = Math.max(1, Math.min(theme.layout.maxTopicsPerPage, savedPerPage));

@@ -1,5 +1,9 @@
 # 변경 내역
 
+## [v1.0.1](https://github.com/minstaar/gravitask/releases/tag/v1.0.1)
+
+- 앱을 켜거나 인터넷에 다시 연결되면 캘린더를 바로 동기화합니다. 전에는 앱을 켜고 20분이 지나야 새 일정이 나타났습니다.
+
 ## [v1.0.0](https://github.com/minstaar/gravitask/releases/tag/v1.0.0)
 
 - `설정 → 백업`에서 할 일, 주제, 완료 기록, 알림 설정을 파일로 내보내고 가져올 수 있습니다.
