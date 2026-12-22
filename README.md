@@ -6,11 +6,11 @@
 
 마감이 가까운 일일수록 아래로 내려오는 Windows 바탕화면 할 일 위젯
 
-[![Windows용 다운로드](https://img.shields.io/badge/Windows%EC%9A%A9_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-23807a?style=for-the-badge)](https://github.com/minstaar/gravitydue/releases/latest)
+[![Windows용 다운로드](https://img.shields.io/badge/Windows%EC%9A%A9_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-417974?style=for-the-badge)](https://github.com/minstaar/gravitydue/releases/latest)
 
-[![최신 릴리스](https://img.shields.io/github/v/release/minstaar/gravitydue?label=release&color=23807a)](https://github.com/minstaar/gravitydue/releases/latest)
+[![최신 릴리스](https://img.shields.io/github/v/release/minstaar/gravitydue?label=release&color=417974)](https://github.com/minstaar/gravitydue/releases/latest)
 [![검사](https://github.com/minstaar/gravitydue/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/minstaar/gravitydue/actions/workflows/check.yml)
-[![MIT 라이선스](https://img.shields.io/github/license/minstaar/gravitydue?color=23807a)](LICENSE)
+[![MIT 라이선스](https://img.shields.io/github/license/minstaar/gravitydue?color=417974)](LICENSE)
 
 <!-- Microsoft Store 승인 뒤 이 주석을 풀어 공식 배지를 보여 줍니다.
 <a href="https://apps.microsoft.com/detail/9P6PJJL1ZNDD"><img src="https://get.microsoft.com/images/ko%20dark.svg" width="180" alt="Microsoft Store에서 다운로드"></a>
