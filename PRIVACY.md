@@ -1,0 +1,85 @@
+# Gravitask 개인정보처리방침
+
+시행일: 2026년 12월 22일
+
+[English](#privacy-policy-english)
+
+Gravitask는 할 일과 마감을 보여 주는 데스크톱 위젯입니다. **개발자는 사용자의 개인정보를 수집하지 않습니다.** 회원 가입, 광고, 사용 통계 수집이 없고, 개발자가 운영하는 서버도 없습니다.
+
+## 이 기기에 저장하는 정보
+
+다음 정보는 사용자의 기기에만 저장되며 개발자에게 전송되지 않습니다.
+
+| 정보 | 용도 |
+| --- | --- |
+| 할 일, 주제, 마감, 완료 기록 | 위젯에 표시 |
+| 앱 설정과 창 위치 | 사용하던 상태 유지 |
+| 구독한 캘린더의 주소 | 캘린더 일정 가져오기. Windows에서는 자격 증명 관리자에, macOS에서는 앱 데이터 폴더에 저장합니다. |
+| 캘린더에서 마지막으로 가져온 일정 | 인터넷에 연결되지 않았을 때 표시 |
+| 오류 기록 | 문제 원인 확인. 주제 이름과 할 일 개수가 포함될 수 있습니다. |
+
+## 인터넷에 연결하는 경우
+
+앱은 다음 경우에만 외부 서버에 연결합니다. 연결을 받는 서버는 사용자의 IP 주소를 알 수 있으며, 그 처리는 해당 서비스의 개인정보처리방침을 따릅니다.
+
+- **캘린더 구독:** 사용자가 캘린더 주소를 등록하면 그 주소의 서버에서 일정을 주기적으로 가져옵니다. 할 일이나 완료 기록은 보내지 않습니다. 구독하지 않으면 연결하지 않습니다.
+- **업데이트:** GitHub에서 받은 설치 버전은 새 버전이 있는지 GitHub에서 주기적으로 확인하고, 사용자가 설치를 선택하면 내려받습니다. Microsoft Store 버전은 GitHub에 연결하지 않으며 Microsoft Store가 업데이트합니다.
+
+## 제3자 제공
+
+개발자는 사용자의 정보를 수집하지 않으므로 제3자에게 판매하거나 제공하는 정보도 없습니다.
+
+## 정보를 삭제하는 방법
+
+- **할 일과 캘린더 구독:** 앱에서 삭제할 수 있습니다. 구독을 삭제하면 저장된 캘린더 주소도 지워집니다.
+- **설치 버전:** 제거할 때 "앱 데이터 삭제"를 선택하면 할 일, 설정, 기록이 지워집니다.
+- **Microsoft Store 버전:** 앱을 제거하면 앱 전용 폴더의 데이터가 지워집니다. 설치 버전을 먼저 사용했다면 `%APPDATA%\io.github.minstaar.gravitask` 폴더의 데이터가 남을 수 있으며, 이 폴더를 직접 지울 수 있습니다.
+- **캘린더 주소:** 구독을 삭제하지 않고 앱을 제거하면 Windows 자격 증명 관리자에 `gravitask-calendar` 항목이 남을 수 있습니다. 앱을 제거하기 전에 구독을 삭제하거나 자격 증명 관리자에서 직접 지울 수 있습니다.
+
+## 변경과 문의
+
+내용이 바뀌면 이 문서를 고치고 시행일을 갱신합니다. 이전 내용은 이 저장소의 변경 이력에서 볼 수 있습니다.
+
+문의는 [GitHub Issues](https://github.com/minstaar/gravitask/issues)에 남겨 주세요. 누구나 볼 수 있는 곳이므로 캘린더 주소 같은 개인정보는 적지 마세요.
+
+---
+
+# Privacy Policy (English)
+
+Effective date: December 22, 2026
+
+Gravitask is a desktop widget that shows your tasks and deadlines. **The developer does not collect your personal information.** There are no accounts, ads or analytics, and the developer runs no servers.
+
+## Information stored on your device
+
+The following stays on your device and is never sent to the developer:
+
+- Tasks, topics, deadlines and completion history
+- App settings and window position
+- Addresses of calendars you subscribe to (in Credential Manager on Windows, in the app data folder on macOS)
+- The most recently fetched calendar events, so they can be shown offline
+- Error logs, which may include topic names and the number of tasks
+
+## When the app connects to the internet
+
+The app connects to external servers only in the cases below. Those servers can see your IP address, and their own privacy policies apply.
+
+- **Calendar subscriptions:** If you add a calendar address, the app periodically fetches events from that server. Your tasks and completion history are not sent. Without a subscription, no connection is made.
+- **Updates:** The version installed from GitHub periodically checks GitHub for a new version and downloads it when you choose to install it. The Microsoft Store version does not connect to GitHub; Microsoft Store updates it.
+
+## Sharing with third parties
+
+The developer collects no information, so none is sold or shared.
+
+## Deleting your information
+
+- You can delete tasks and calendar subscriptions in the app. Deleting a subscription also deletes its stored address.
+- **Installer version:** Choose to delete app data when uninstalling to remove tasks, settings and logs.
+- **Microsoft Store version:** Uninstalling removes data in the app's private folder. If you used the installer version first, data may remain in `%APPDATA%\io.github.minstaar.gravitask`, which you can delete yourself.
+- If you uninstall without deleting your subscriptions, `gravitask-calendar` entries may remain in Windows Credential Manager. You can delete them there.
+
+## Changes and contact
+
+If this policy changes, this document and its effective date will be updated. Earlier versions are available in this repository's history.
+
+For questions, open an issue on [GitHub Issues](https://github.com/minstaar/gravitask/issues). Issues are public, so please do not include personal information such as calendar addresses.
