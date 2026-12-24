@@ -28,8 +28,6 @@ const UPDATE_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 const QUICK_ADD: &str = "Ctrl+Alt+G";
 
 struct WidgetState {
-    /// 창이 포커스를 쥐고 있는지. 조작 중에는 아래로 내리지 않습니다.
-    focused: AtomicBool,
     /// 트레이의 '항상 위에 표시'. 켜져 있으면 자리 유지를 하지 않습니다.
     pinned: AtomicBool,
     /// 사용자가 트레이에서 직접 숨겼는지.
@@ -63,7 +61,6 @@ fn spawn_desktop_parker(app: &AppHandle, state: Arc<WidgetState>) {
 
         if state.pinned.load(Ordering::Relaxed)
             || state.hidden.load(Ordering::Relaxed)
-            || state.focused.load(Ordering::Relaxed)
         {
             continue;
         }
@@ -74,6 +71,16 @@ fn spawn_desktop_parker(app: &AppHandle, state: Arc<WidgetState>) {
         let Some(hwnd) = raw_handle(&window) else {
             continue;
         };
+
+        // 조작 중에는 아래로 내리지 않습니다.
+        //
+        // Focused 이벤트로 판단하지 않습니다. 그 이벤트는 창이 아니라 웹뷰의
+        // 포커스에서 나옵니다. 다른 창을 쓰는 중에 위젯이 켜지면 창은 앞에
+        // 오지 않았는데 '얻었다'만 오고 '잃었다'는 오지 않습니다. 그대로 믿으면
+        // 한 번 클릭할 때까지 자리를 지키지 않아 Win+D에 가려집니다.
+        if desktop::is_foreground(hwnd) {
+            continue;
+        }
 
         // 이미 제자리면 아무것도 하지 않습니다. 매번 SetWindowPos를 부르면
         // 다른 창의 z-order 변경과 불필요하게 다투게 됩니다.
@@ -710,7 +717,6 @@ pub fn run() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             let state = Arc::new(WidgetState {
-                focused: AtomicBool::new(false),
                 pinned: AtomicBool::new(false),
                 hidden: AtomicBool::new(false),
             });
@@ -723,6 +729,7 @@ pub fn run() {
             build_tray(app, state.clone())?;
 
             if let Some(window) = app.get_webview_window("main") {
+                #[cfg(target_os = "macos")]
                 let focus_state = state.clone();
                 let moved = Arc::new(AtomicBool::new(false));
                 let dirty = moved.clone();
@@ -730,13 +737,12 @@ pub fn run() {
                 let park_window = window.clone();
 
                 window.on_window_event(move |event| match event {
+                    // macOS에는 자리를 되찾아 주는 폴링이 없습니다. 여기가
+                    // 유일한 왕복 지점입니다 — 클릭하면 올라오고, 포커스를
+                    // 잃으면 내려갑니다. 고정 중에는 건드리지 않습니다.
+                    // 그게 고정의 뜻입니다.
+                    #[cfg(target_os = "macos")]
                     WindowEvent::Focused(focused) => {
-                        focus_state.focused.store(*focused, Ordering::Relaxed);
-                        // macOS에는 자리를 되찾아 주는 폴링이 없습니다. 여기가
-                        // 유일한 왕복 지점입니다 — 클릭하면 올라오고, 포커스를
-                        // 잃으면 내려갑니다. 고정 중에는 건드리지 않습니다.
-                        // 그게 고정의 뜻입니다.
-                        #[cfg(target_os = "macos")]
                         if !focus_state.pinned.load(Ordering::Relaxed) {
                             desktop::park(&park_window, *focused);
                         }

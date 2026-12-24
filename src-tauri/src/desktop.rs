@@ -14,7 +14,7 @@
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::{is_parked, park_above_desktop, shift_window};
+pub use windows::{is_foreground, is_parked, park_above_desktop, shift_window};
 
 #[cfg(target_os = "macos")]
 mod macos;

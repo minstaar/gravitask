@@ -18,8 +18,8 @@ use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetWindow, GetWindowRect, SetWindowPos, GW_HWNDNEXT, GW_HWNDPREV, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    FindWindowW, GetForegroundWindow, GetWindow, GetWindowRect, SetWindowPos, GW_HWNDNEXT,
+    GW_HWNDPREV, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
 };
 
 fn wide(s: &str) -> Vec<u16> {
@@ -49,6 +49,11 @@ pub fn shift_window(hwnd: isize, dx: i32, width: i32, height: i32) -> bool {
                 SWP_NOZORDER | SWP_NOACTIVATE,
             ) != 0
     }
+}
+
+/// 사용자가 지금 이 창을 쓰고 있는지.
+pub fn is_foreground(hwnd: isize) -> bool {
+    unsafe { GetForegroundWindow() == hwnd as HWND }
 }
 
 /// 이미 바탕화면 바로 위에 서 있는지.
