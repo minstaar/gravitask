@@ -1610,7 +1610,7 @@
         calendars={calendars.list}
         onAddCalendar={addCalendar}
         onAddTopic={(name) => addCategory(name)}
-        onRemoveCalendar={(id) => watch(removeCalendar(id), '캘린더 연결 해제')}
+        onRemoveCalendar={removeCalendar}
         onSyncCalendars={() => void syncCalendars()}
         onExport={exportBackup}
         onReadBackup={readBackupFile}

@@ -403,7 +403,29 @@ async fn fetch_calendar(
 ) -> Result<Vec<ics::Occurrence>, String> {
     // 주소는 여기서만 꺼냅니다. 프런트는 손잡이만 들고 있습니다.
     let url = ics::read_url(&handle)?;
-    let text = ics::fetch(&url).await?;
+    let text = ics::fetch(&url).await.map_err(ics::Failure::message)?;
+    expand_calendar(text, back_days, ahead_days).await
+}
+
+/// 새 캘린더를 연결합니다. 받아 온 뒤에만 주소를 저장소에 넣습니다.
+#[tauri::command]
+async fn connect_calendar(
+    handle: String,
+    url: String,
+    back_days: i64,
+    ahead_days: i64,
+) -> Result<Vec<ics::Occurrence>, ics::Failure> {
+    let text = ics::connect(&url, |url| ics::save_url(&handle, url)).await?;
+    expand_calendar(text, back_days, ahead_days)
+        .await
+        .map_err(ics::Failure::Temporary)
+}
+
+async fn expand_calendar(
+    text: String,
+    back_days: i64,
+    ahead_days: i64,
+) -> Result<Vec<ics::Occurrence>, String> {
     // 일정이 수천 건이면 펴는 데 시간이 걸립니다. 다른 명령을 막지 않게 따로 돕니다.
     tauri::async_runtime::spawn_blocking(move || {
         let now = chrono::Utc::now();
@@ -417,7 +439,7 @@ async fn fetch_calendar(
     .map_err(|e| e.to_string())
 }
 
-/// 캘린더 주소를 자격 증명 저장소에 넣습니다. 성공하면 손잡이만 남습니다.
+/// 예전 판이 목록에 적어 둔 주소를 자격 증명 저장소로 옮길 때 씁니다.
 #[tauri::command]
 fn save_calendar_url(handle: String, url: String) -> Result<(), String> {
     ics::save_url(&handle, &url)
@@ -668,6 +690,7 @@ pub fn run() {
             autostart_enabled,
             set_autostart,
             fetch_calendar,
+            connect_calendar,
             save_calendar_url,
             forget_calendar_url,
             shift_window,

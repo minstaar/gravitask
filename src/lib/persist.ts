@@ -149,16 +149,20 @@ export async function writeJson(key: string, value: unknown, file = MAIN_FILE): 
  * 제목이 파일에 그대로 남아 있는 것은, 끊었다는 사용자의 뜻과 어긋납니다.
  */
 export async function removeJson(key: string, file = MAIN_FILE): Promise<void> {
+  try {
+    await removeJsonStrict(key, file);
+  } catch (err) {
+    logError(`지우기 실패 (${file}/${key})`, err);
+  }
+}
+
+/** 지우되, 못 지웠으면 던집니다. 남으면 안 되는 것을 지울 때 씁니다 */
+export async function removeJsonStrict(key: string, file = MAIN_FILE): Promise<void> {
   if (!inTauri) {
     localStorage.removeItem(key);
     return;
   }
-
-  try {
-    await call<void>('storage_delete', { file, key });
-  } catch (err) {
-    logError(`지우기 실패 (${file}/${key})`, err);
-  }
+  await call<void>('storage_delete', { file, key });
 }
 
 /** 켤 때 깨진 저장 파일을 찾았으면 어떻게 했는지. 없었으면 null */

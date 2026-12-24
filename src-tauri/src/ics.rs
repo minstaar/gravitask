@@ -161,15 +161,20 @@ mod store {
     }
 
     pub fn forget(handle: &str) -> Result<(), String> {
-        // 예전 것부터 지웁니다. 새것만 지워지면 다음에 예전 것이 되살아납니다.
-        for service in [OLD_KEYRING_SERVICE, KEYRING_SERVICE] {
-            match entry(service, handle)?.delete_credential() {
-                // 이미 없으면 지운 것과 같습니다
-                Ok(()) | Err(keyring::Error::NoEntry) => {}
-                Err(e) => return Err(format!("주소를 지우지 못했습니다: {e}")),
-            }
+        // 한쪽을 못 지워도 다른 쪽은 지웁니다. 하나라도 남으면 실패입니다.
+        [OLD_KEYRING_SERVICE, KEYRING_SERVICE]
+            .map(|service| entry(service, handle).and_then(|e| deleted(e.delete_credential())))
+            .into_iter()
+            .collect()
+    }
+
+    /// 원래 없던 것은 지운 것과 같고, 있는데 못 지운 것은 실패입니다.
+    /// 둘을 섞으면 비공개 주소가 남았는데도 지웠다고 말하게 됩니다.
+    pub(super) fn deleted(result: keyring::Result<()>) -> Result<(), String> {
+        match result {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(format!("주소를 지우지 못했습니다: {e}")),
         }
-        Ok(())
     }
 }
 
@@ -274,7 +279,41 @@ const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 /// 캘린더로 보기에는 너무 큰 응답
 const MAX_BYTES: u64 = 20 * 1024 * 1024;
 
-pub async fn fetch(url: &str) -> Result<String, String> {
+/// 받아 오지 못한 까닭. 사용자가 할 일이 서로 달라서 나눕니다.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", content = "message", rename_all = "camelCase")]
+pub enum Failure {
+    /// 주소를 고쳐야 합니다. 다시 눌러도 결과가 같습니다.
+    Address(String),
+    /// 인터넷이나 서버 사정입니다. 주소는 그대로 두고 나중에 다시 하면 됩니다.
+    Temporary(String),
+    /// 받아 왔지만 이 PC에 주소를 저장하지 못했습니다.
+    Storage(String),
+}
+
+impl Failure {
+    pub fn message(self) -> String {
+        match self {
+            Self::Address(m) | Self::Temporary(m) | Self::Storage(m) => m,
+        }
+    }
+}
+
+/// 처음 연결합니다. 캘린더를 실제로 받아 온 **뒤에만** 주소를 저장합니다.
+///
+/// 먼저 저장하고 실패하면 지우는 순서로는, 지우지 못했거나 그 사이에 앱이 꺼지면
+/// 쓰지도 않는 비공개 주소가 저장소에 남습니다.
+pub async fn connect(
+    url: &str,
+    save: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<String, Failure> {
+    let text = fetch(url).await?;
+    save(url).map_err(Failure::Storage)?;
+    Ok(text)
+}
+
+pub async fn fetch(url: &str) -> Result<String, Failure> {
+    use Failure::{Address, Temporary};
     // webcal://은 https로 바꿔 씁니다. 애플이 공유 링크를 그 꼴로 줍니다.
     let normalized = url
         .trim()
@@ -282,14 +321,16 @@ pub async fn fetch(url: &str) -> Result<String, String> {
         .replacen("webcals://", "https://", 1);
 
     if !normalized.starts_with("http://") && !normalized.starts_with("https://") {
-        return Err("주소는 https:// 또는 webcal://로 시작해야 합니다".to_string());
+        return Err(Address("주소는 https:// 또는 webcal://로 시작해야 합니다".to_string()));
     }
+    let target = reqwest::Url::parse(&normalized)
+        .map_err(|_| Address("주소 형식이 올바르지 않습니다. 처음부터 끝까지 다시 복사해 주세요.".to_string()))?;
 
     let response = reqwest::Client::builder()
         .timeout(FETCH_TIMEOUT)
         .build()
-        .map_err(|e| format!("연결을 준비하지 못했습니다: {e}"))?
-        .get(&normalized)
+        .map_err(|e| Temporary(format!("연결을 준비하지 못했습니다: {e}")))?
+        .get(target)
         .header("User-Agent", "GravityDue")
         .send()
         .await
@@ -300,37 +341,50 @@ pub async fn fetch(url: &str) -> Result<String, String> {
     let status = response.status();
     if !status.is_success() {
         return Err(match status.as_u16() {
-            404 => "캘린더를 찾을 수 없습니다. 주소가 맞는지, 공개 주소라면 캘린더가 공개로 설정되어 있는지 확인해 주세요."
-                .to_string(),
-            401 | 403 => "캘린더에 접근할 수 없습니다. 비공개 주소를 재설정했다면 새 주소로 다시 연결해 주세요."
-                .to_string(),
-            500..=599 => format!("캘린더 서버에 문제가 있습니다. 잠시 후 다시 시도해 주세요. (오류 {})", status.as_u16()),
-            code => format!("캘린더를 불러오지 못했습니다. (오류 {code})"),
+            404 | 410 => Address(
+                "캘린더를 찾을 수 없습니다. 주소가 맞는지, 공개 주소라면 캘린더가 공개로 설정되어 있는지 확인해 주세요."
+                    .to_string(),
+            ),
+            401 | 403 => Address(
+                "캘린더에 접근할 수 없습니다. 비공개 주소를 재설정했다면 새 주소로 다시 연결해 주세요."
+                    .to_string(),
+            ),
+            code @ (408 | 429 | 500..=599) => Temporary(format!(
+                "캘린더 서버가 지금 응답하지 못합니다. 잠시 후 다시 시도해 주세요. (오류 {code})"
+            )),
+            code => Address(format!("이 주소에서 캘린더를 불러오지 못했습니다. (오류 {code})")),
         });
     }
 
     if response.content_length().is_some_and(|n| n > MAX_BYTES) {
-        return Err("캘린더가 너무 커서 불러올 수 없습니다.".to_string());
+        return Err(Address("캘린더가 너무 커서 불러올 수 없습니다.".to_string()));
     }
 
     let text = response.text().await.map_err(describe)?;
     // 캘린더를 보는 웹페이지 주소를 넣으면 응답은 성공인데 일정이 없습니다.
     // 그대로 두면 연결된 것처럼 보이면서 아무것도 나타나지 않습니다.
     if !text.contains("BEGIN:VCALENDAR") {
-        return Err("캘린더 형식이 아닙니다. 웹페이지 주소가 아니라 iCal(.ics) 주소를 넣어 주세요.".to_string());
+        return Err(Address(
+            "캘린더 형식이 아닙니다. 웹페이지 주소가 아니라 iCal(.ics) 주소를 넣어 주세요.".to_string(),
+        ));
     }
     Ok(text)
 }
 
 /// 화면에 보일 말. 주소는 빼고 적습니다 — 비공개 주소가 화면과 파일에 남습니다.
-fn describe(err: reqwest::Error) -> String {
-    if err.is_timeout() {
+///
+/// 서버 이름을 못 찾은 것은 오타일 수도, 인터넷이 끊긴 것일 수도 있어 여기서는 가릴
+/// 수 없습니다. 틀렸다고 단정하지 않고 둘 다 적습니다. 인터넷이 끊긴 것이 분명하면
+/// 화면 쪽에서 먼저 그렇게 말합니다(calendarLink.ts).
+fn describe(err: reqwest::Error) -> Failure {
+    Failure::Temporary(if err.is_timeout() {
         "응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.".to_string()
     } else if err.is_connect() {
-        "연결하지 못했습니다. 인터넷 연결과 캘린더 주소를 확인해 주세요.".to_string()
+        "캘린더 서버에 연결하지 못했습니다. 인터넷 연결을 확인하고, 연결이 정상이라면 주소에 오타가 없는지 확인해 주세요."
+            .to_string()
     } else {
         format!("캘린더를 불러오지 못했습니다: {}", err.without_url())
-    }
+    })
 }
 
 /// 접힌 줄을 폅니다.
@@ -669,6 +723,96 @@ fn occurrences(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
+    use std::io::{Read, Write};
+
+    const CALENDAR: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n";
+
+    /// 정해 둔 답을 한 번 하는 서버. 시험이 바깥 인터넷에 기대지 않게 합니다.
+    fn serve(status: &'static str, body: &'static str) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/SYNTHETIC-TOKEN/basic.ics", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 4096]);
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        });
+        url
+    }
+
+    /// 연결해 보고, 결과와 함께 저장소에 들어간 주소를 돌려줍니다
+    fn try_connect(url: &str) -> (Result<String, Failure>, Vec<String>) {
+        let saved = RefCell::new(Vec::new());
+        let result = tauri::async_runtime::block_on(connect(url, |u| {
+            saved.borrow_mut().push(u.to_string());
+            Ok(())
+        }));
+        (result, saved.into_inner())
+    }
+
+    #[test]
+    fn 받아_온_주소만_저장한다() {
+        let url = serve("200 OK", CALENDAR);
+        let (result, saved) = try_connect(&url);
+        assert!(result.is_ok());
+        assert_eq!(saved, [url]);
+    }
+
+    #[test]
+    fn 잘못된_주소는_한_번도_저장하지_않는다() {
+        for url in [
+            "그냥 글자".to_string(),
+            "ftp://example.invalid/a.ics".to_string(),
+            "https://".to_string(),
+            serve("404 Not Found", ""),
+            serve("403 Forbidden", ""),
+            serve("200 OK", "<html>캘린더 웹페이지</html>"),
+        ] {
+            let (result, saved) = try_connect(&url);
+            assert!(matches!(result, Err(Failure::Address(_))), "{url}: {result:?}");
+            assert!(saved.is_empty(), "{url}: 저장됨");
+        }
+    }
+
+    #[test]
+    fn 일시적인_장애는_주소_탓으로_돌리지_않고_저장도_하지_않는다() {
+        // 잡았다가 놓은 포트라 아무도 듣고 있지 않습니다
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        for url in [
+            serve("503 Service Unavailable", ""),
+            serve("429 Too Many Requests", ""),
+            format!("http://{closed}/SYNTHETIC-TOKEN/basic.ics"),
+        ] {
+            let (result, saved) = try_connect(&url);
+            let Err(Failure::Temporary(message)) = result else {
+                panic!("{url}: {result:?}");
+            };
+            assert!(!message.contains("SYNTHETIC-TOKEN"), "안내에 주소가 들어갔습니다: {message}");
+            assert!(saved.is_empty(), "{url}: 저장됨");
+        }
+    }
+
+    #[test]
+    fn 저장하지_못하면_연결도_실패다() {
+        let url = serve("200 OK", CALENDAR);
+        let result = tauri::async_runtime::block_on(connect(&url, |_| Err("가득 참".to_string())));
+        assert_eq!(result, Err(Failure::Storage("가득 참".to_string())));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn 없던_주소와_지우지_못한_주소를_구분한다() {
+        use keyring::Error;
+        assert!(store::deleted(Ok(())).is_ok());
+        assert!(store::deleted(Err(Error::NoEntry)).is_ok());
+        assert!(store::deleted(Err(Error::NoStorageAccess("거부됨".into()))).is_err());
+        // 실제 저장소에서도 없는 항목은 지운 것으로 칩니다
+        assert_eq!(forget_url("cal-unit-test-never-saved"), Ok(()));
+    }
 
     fn at(s: &str) -> DateTime<Utc> {
         DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc)

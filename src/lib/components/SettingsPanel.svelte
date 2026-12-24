@@ -55,7 +55,8 @@
     onAddCalendar: (url: string, categoryId: string) => Promise<void>;
     /** 새 주제를 만들고 그 id를 돌려줍니다 */
     onAddTopic: (name: string) => string;
-    onRemoveCalendar: (id: string) => void;
+    /** 이 PC에 저장한 주소까지 지웠으면 true */
+    onRemoveCalendar: (id: string) => Promise<boolean>;
     onSyncCalendars: () => void;
     /** 다운로드 폴더에 저장하고 파일 이름을 돌려줍니다 */
     onExport: () => Promise<string>;
@@ -107,6 +108,9 @@
   let calTopic = $state('');
   let calBusy = $state(false);
   let calWhy = $state('');
+  let calNote = $state('');
+  /** 주소는 비밀번호와 같습니다. 화면을 찍거나 공유할 때 남지 않게 가려 둡니다 */
+  let urlShown = $state(false);
 
   const nameOf = (id: string) => categories.find((c) => c.id === id)?.name ?? '(삭제된 주제)';
 
@@ -161,14 +165,34 @@
     if (!url || !topic || calBusy) return;
     calBusy = true;
     calWhy = '';
+    calNote = '';
     try {
       await onAddCalendar(url, topic);
       calUrl = '';
+      urlShown = false;
     } catch (err) {
       calWhy = reasonOf(err);
     } finally {
       calBusy = false;
     }
+  }
+
+  /** 앱에서 끊어도 원본 캘린더는 여전히 열려 있습니다. 끊었다고 안심하지 않게 적습니다 */
+  async function disconnect(cal: Subscription) {
+    calWhy = '';
+    calNote = '';
+    try {
+      if (!(await onRemoveCalendar(cal.id))) {
+        calWhy =
+          '연결은 해제했지만 이 PC에 저장된 주소나 일정을 다 지우지 못했습니다. 앱을 다시 켜면 한 번 더 지웁니다.';
+      }
+    } catch (err) {
+      calWhy = `연결을 해제하지 못했습니다. ${reasonOf(err)}`;
+      return;
+    }
+    calNote = cal.label.includes('iCloud')
+      ? '연결을 해제했습니다. iCloud 캘린더는 아직 공개되어 있습니다. 공유를 끝내려면 iPhone에서 ‘공개 캘린더’를 끄세요.'
+      : '연결을 해제했습니다. 원래 캘린더의 주소와 공개 설정은 그대로입니다.';
   }
 
   /* ---------- 백업 ---------- */
@@ -386,6 +410,7 @@
   style:--surface-border={theme.surface.border}
   style:--text={theme.surface.text}
   style:--text-muted={theme.surface.textMuted}
+  style:--deadline={theme.surface.deadline}
   style:--fs-meta="{theme.type.meta}px"
   style:--fs-name="{theme.type.category}px"
 >
@@ -469,19 +494,71 @@
       <!--
         어디서 주소를 가져오는지 적어 둡니다. 이 화면만 보고는 무엇을 붙여넣어야
         할지 알 방법이 없고, 구글과 애플은 부르는 이름조차 다릅니다.
+
+        하나씩만 펼칩니다. 자기 것이 아닌 순서까지 늘어놓으면 따라 할 줄을 찾기
+        어렵습니다. 주의할 점은 하기 전에 읽어야 하므로 순서보다 위에 둡니다.
       -->
       <div class="guide">
-        <p><strong>구글</strong></p>
-        <p>캘린더 설정 → 내 캘린더의 설정 → 캘린더 통합 → <em>iCal 형식의 비공개 주소</em> 복사</p>
-        <p class="next"><strong>애플</strong></p>
-        <p>캘린더 앱 → 캘린더 목록 → 캘린더 옆 ⓘ → <em>공개 캘린더</em> 켜기 → 링크 공유</p>
+        <p>
+          구독 주소(ICS)를 연결하면 일정을 함께 보여 줍니다. 읽기만 하므로 수정은 원래 캘린더에서
+          합니다.
+        </p>
+      </div>
+
+      <div class="guides">
+        <details name="calendar-guide">
+          <summary>구글 캘린더 주소 찾기</summary>
+          <p class="warn">
+            이 주소를 아는 사람은 누구나 일정을 볼 수 있습니다. <em>다른 사람에게 알려 주지 마세요.</em>
+          </p>
+          <ol>
+            <li>PC 웹 브라우저에서 구글 캘린더를 열고 <em>설정</em>으로 들어갑니다.</li>
+            <li>왼쪽 <em>내 캘린더의 설정</em>에서 연결할 캘린더를 선택합니다.</li>
+            <li><em>캘린더 통합</em>을 누릅니다.</li>
+            <li><em>iCal 형식의 비공개 주소</em>를 복사합니다.</li>
+          </ol>
+          <p>
+            학교나 회사 계정은 관리자가 공유를 막아 이 주소가 없을 수 있습니다. 주소가 알려졌다면
+            같은 화면에서 <em>재설정</em>하고 새 주소로 다시 연결하세요.
+          </p>
+        </details>
+
+        <details name="calendar-guide">
+          <summary>iCloud(애플) 캘린더 주소 찾기</summary>
+          <p class="warn">
+            공개 캘린더로 바꾸면 <em>링크를 가진 누구나 이 캘린더의 일정을 읽을 수 있습니다.</em>
+            민감한 일정은 먼저 다른 캘린더로 옮겨 두세요.
+          </p>
+          <ol>
+            <li>iPhone의 캘린더 앱에서 캘린더 목록을 엽니다.</li>
+            <li>연결할 캘린더 옆의 <em>ⓘ</em>를 누릅니다.</li>
+            <li><em>공개 캘린더</em>를 켭니다.</li>
+            <li><em>링크 공유</em>를 눌러 주소를 복사하고, 이 PC로 옮깁니다.</li>
+          </ol>
+          <p>
+            GravityDue에서 연결을 해제해도 <em>공개 설정은 그대로 남습니다.</em> 공유를 끝내려면
+            iPhone에서 공개 캘린더를 끄세요.
+          </p>
+        </details>
+
+        <details name="calendar-guide">
+          <summary>다른 캘린더의 ICS 주소</summary>
+          <p class="warn">
+            주소를 아는 사람은 누구나 일정을 볼 수 있습니다. <em>다른 사람에게 알려 주지 마세요.</em>
+          </p>
+          <ol>
+            <li>쓰는 캘린더의 설정에서 ICS 또는 iCal 구독 주소를 찾습니다.</li>
+            <li><em>https://</em>나 <em>webcal://</em>로 시작하는 주소를 복사합니다.</li>
+          </ol>
+          <p>캘린더를 보는 웹페이지 주소나 내려받은 .ics 파일은 연결할 수 없습니다.</p>
+        </details>
       </div>
 
       {#each calendars as cal (cal.id)}
         <div class="row sub">
           <span class="label">{nameOf(cal.categoryId)} · {cal.label || '캘린더'}</span>
           <span class="status" class:stale={!!cal.error}>{syncedLabel(cal.syncedAt)}</span>
-          <button class="danger" aria-label="연결 해제" onclick={() => onRemoveCalendar(cal.id)}>
+          <button class="danger" aria-label="연결 해제" onclick={() => disconnect(cal)}>
             연결 해제
           </button>
         </div>
@@ -490,15 +567,34 @@
         {/if}
       {/each}
 
+      {#if calNote}<div class="guide" role="status"><p>{calNote}</p></div>{/if}
+
+      <div class="guide">
+        <p>복사한 주소를 붙여넣고, 일정을 놓을 주제를 고른 뒤 연결을 누르세요.</p>
+      </div>
+
       <div class="row">
         <input
           class="rename"
+          type={urlShown ? 'text' : 'password'}
           placeholder="캘린더 주소 붙여넣기"
-          bind:value={calUrl}
+          aria-label="캘린더 주소"
+          autocomplete="off"
+          spellcheck="false"
+          value={calUrl}
+          oninput={(e) => {
+            calUrl = e.currentTarget.value;
+            calWhy = '';
+          }}
           onkeydown={(e) => {
             if (e.key === 'Enter') void submitCalendar();
           }}
         />
+        {#if calUrl}
+          <button class="nudge action" aria-pressed={urlShown} onclick={() => (urlShown = !urlShown)}>
+            {urlShown ? '가리기' : '보기'}
+          </button>
+        {/if}
       </div>
 
       <!--
@@ -559,7 +655,7 @@
           {calBusy ? '연결 중…' : '연결'}
         </button>
       </div>
-      {#if calWhy}<div class="row why"><span>{calWhy}</span></div>{/if}
+      {#if calWhy}<div class="row why" role="alert"><span>{calWhy}</span></div>{/if}
 
       {#if calendars.length > 0}
         <div class="row">
@@ -794,6 +890,13 @@
     margin: 0;
   }
 
+  .guide p,
+  details,
+  .why span {
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
   ul {
     list-style: none;
     margin: 0;
@@ -803,7 +906,7 @@
     gap: 7px;
   }
 
-  li {
+  ul li {
     display: flex;
     align-items: center;
     gap: 7px;
@@ -893,6 +996,7 @@
   }
 
   .why span {
+    flex: 1;
     font-size: var(--fs-meta);
     color: var(--deadline);
     line-height: 1.35;
@@ -921,19 +1025,70 @@
     color: var(--text-muted);
   }
 
-  .guide p.next {
-    margin-top: 8px;
-  }
-
-  .guide strong {
-    color: var(--text);
-    font-weight: 700;
-    margin-right: 3px;
-  }
-
-  .guide em {
+  .guide em,
+  details em {
     font-style: normal;
     color: var(--text);
+  }
+
+  /* 서비스별 순서. 이름 줄만 보이다가 누르면 그 자리에서 펼쳐집니다 */
+  .guides {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  details {
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: var(--fs-meta);
+    line-height: 1.5;
+    color: var(--text-muted);
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 26px;
+    padding: 3px 9px;
+    border-radius: 7px;
+    color: var(--text);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  summary::after {
+    content: '▾';
+    font-size: 9px;
+    opacity: 0.6;
+  }
+
+  details[open] > summary::after {
+    transform: rotate(180deg);
+  }
+
+  summary:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  details p,
+  details ol {
+    margin: 0;
+    padding-inline: 10px;
+  }
+
+  details ol {
+    padding: 6px 10px 6px 27px;
+  }
+
+  details > :last-child {
+    padding-bottom: 8px;
+  }
+
+  details .warn {
+    padding-top: 4px;
   }
 
   /* 주제 고르기 — 앱의 다른 버튼과 같은 모양을 씁니다 */
@@ -1125,7 +1280,13 @@
     background: rgba(255, 255, 255, 0.16);
   }
 
+  /* 가리기는 옆의 버튼이 합니다. Edge가 칸 안에 하나 더 그리는 것을 뺍니다 */
+  input::-ms-reveal {
+    display: none;
+  }
+
   :global(button:focus-visible),
+  summary:focus-visible,
   input:focus-visible {
     outline: 2px solid rgba(255, 255, 255, 0.7);
     outline-offset: 2px;

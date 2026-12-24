@@ -8,14 +8,19 @@ import {
   readJson,
   readJsonStrict,
   removeJson,
+  removeJsonStrict,
   writeJson,
 } from './persist';
 import { archiveIdOf, rollRepeat } from './repeat';
+import { calendarLinks, explainFailure } from './calendarLink';
 import { serial } from './serial';
 import { theme } from './theme';
-import { IcsSource } from './sources/IcsSource';
+import { IcsSource, type Occurrence } from './sources/IcsSource';
 import { LocalSource } from './sources/LocalSource';
 import {
+  AHEAD_DAYS,
+  BACK_DAYS,
+  connectedIds,
   labelFor,
   loadSubscriptions,
   saveSubscriptions,
@@ -104,6 +109,7 @@ export async function syncCalendars(): Promise<void> {
   if (syncing) return;
   syncing = true;
   try {
+    await links.settle();
     // 목록을 먼저 복사해 둡니다. 도는 동안 syncOne이 calendars.list를 갈아
     // 끼우므로, 원본을 그대로 순회하면 중간에 발밑이 바뀝니다.
     for (const sub of [...calendars.list]) await syncOne(sub);
@@ -120,41 +126,83 @@ async function command(name: string, args: Record<string, unknown>): Promise<voi
   await invoke(name, args);
 }
 
-/**
- * 주소를 자격 증명 저장소에 먼저 넣고, 목록에는 손잡이만 적습니다.
- *
- * 저장에 실패하면 목록에도 넣지 않습니다. 손잡이만 있고 주소가 없는 항목은
- * 영원히 '주소를 찾을 수 없습니다'만 답하는 유령이 됩니다.
- */
-export async function addCalendar(url: string, categoryId: string): Promise<void> {
-  const id = newSubscriptionId();
-  await command('save_calendar_url', { handle: id, url: url.trim() });
+/** 연결하거나 끊다가 만 캘린더의 손잡이. 주소는 적지 않습니다 */
+const PENDING_KEY = 'reminder-widget:calendars-pending:v1';
 
-  const sub: Subscription = { id, label: labelFor(url), categoryId, syncedAt: null };
-  calendars.list = [...calendars.list, sub];
-  await saveSubscriptions(calendars.list);
-  await syncOne(sub);
-}
+/** 남은 주소를 치우는 규칙은 calendarLink.ts에 있습니다. 여기서는 실제 저장소를 잇습니다 */
+const links = calendarLinks<Occurrence[]>({
+  async connect(handle, url) {
+    if (!inTauri) throw new Error('앱에서만 캘린더를 연결할 수 있습니다');
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<Occurrence[]>('connect_calendar', {
+      handle,
+      url,
+      backDays: BACK_DAYS,
+      aheadDays: AHEAD_DAYS,
+    });
+  },
+  forget: (handle) => command('forget_calendar_url', { handle }),
+  dropCache: (id) => removeJsonStrict(id, CALENDAR_CACHE_FILE),
+  readPending: async () => (await readJsonStrict<string[]>(PENDING_KEY)) ?? [],
+  writePending: (ids) => writeJson(PENDING_KEY, ids),
+  connected: connectedIds,
+  warn: (message, err) => logWarn(`${message}: ${reasonOf(err)}`),
+});
 
-export async function removeCalendar(id: string): Promise<void> {
+function detach(id: string): void {
   const src = icsSources.get(id);
   if (src) {
     sources.delete(src.id);
     icsSources.delete(id);
   }
   calendars.list = calendars.list.filter((c) => c.id !== id);
-  await saveSubscriptions(calendars.list);
-  // 목록에서 지운 뒤 주소도 지웁니다. 순서가 반대면 지우다 실패했을 때
-  // 자격 증명 저장소에 주인 없는 주소가 남습니다.
+}
+
+/**
+ * 캘린더를 받아 온 뒤에만 연결합니다. 주소는 자격 증명 저장소에, 목록에는 손잡이만 적습니다.
+ *
+ * 받아 오지 못한 주소는 어디에도 저장하지 않습니다. 인터넷이 잠깐 끊긴 경우도
+ * 같습니다. 입력칸에 그대로 있으니 다시 누르면 됩니다.
+ */
+export async function addCalendar(url: string, categoryId: string): Promise<void> {
+  const id = newSubscriptionId();
   try {
-    await command('forget_calendar_url', { handle: id });
-  } catch {
-    /* 저장소에 없으면 지운 것과 같습니다 */
+    await links.connect(id, url.trim(), async (found) => {
+      const sub: Subscription = { id, label: labelFor(url), categoryId, syncedAt: null };
+      const ready = await attach(sub).receive(found);
+      calendars.list = [...calendars.list, ready];
+      try {
+        await saveSubscriptions(calendars.list);
+      } catch (err) {
+        detach(id);
+        throw err;
+      }
+    });
+  } catch (err) {
+    throw err instanceof Error ? err : new Error(explainFailure(err, navigator.onLine));
   }
-  // 받아 뒀던 일정도 지웁니다. 연결을 끊었는데 일정 제목이 파일에 남아
-  // 있는 것은 끊었다는 뜻과 어긋납니다.
-  await removeJson(id, CALENDAR_CACHE_FILE);
   await refresh();
+}
+
+/** 주소까지 지웠으면 true. 못 지웠으면 다음에 켜거나 동기화할 때 다시 지웁니다 */
+export async function removeCalendar(id: string): Promise<boolean> {
+  try {
+    return await links.disconnect(id, async () => {
+      const before = calendars.list;
+      detach(id);
+      try {
+        await saveSubscriptions(calendars.list);
+      } catch (err) {
+        // 파일에는 아직 연결되어 있습니다. 화면만 해제된 것처럼 보이면 안 됩니다.
+        calendars.list = before;
+        const sub = before.find((c) => c.id === id);
+        if (sub) await attach(sub).restore();
+        throw err;
+      }
+    });
+  } finally {
+    await refresh();
+  }
 }
 
 /**

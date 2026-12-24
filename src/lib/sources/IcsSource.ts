@@ -11,7 +11,7 @@ import type { Task, TaskSource } from '../types';
  * 가장 자주 하는 일입니다. 그 표시는 store의 오버레이가 맡습니다.
  */
 
-interface Occurrence {
+export interface Occurrence {
   uid: string;
   occurrence_key: string;
   title: string;
@@ -102,20 +102,25 @@ export class IcsSource implements TaskSource {
         aheadDays: AHEAD_DAYS,
       });
 
-      this.#cache = found.map((o) => this.#toTask(o, now));
-      this.#sub = { ...this.#sub, syncedAt: now, error: undefined };
+      return await this.receive(found, now);
     } catch (err) {
       this.#sub = { ...this.#sub, error: String(err) };
+      this.#listeners.forEach((fn) => fn());
+      return this.#sub;
     }
+  }
+
+  /** 받아 온 일정을 담습니다. 처음 연결할 때는 연결하며 받은 것을 바로 넘깁니다 */
+  async receive(found: Occurrence[], now = Date.now()): Promise<Subscription> {
+    this.#cache = found.map((o) => this.#toTask(o, now));
+    this.#sub = { ...this.#sub, syncedAt: now, error: undefined };
 
     // 받아온 것을 디스크에도 남깁니다. 여기서 실패하는 것은 이번 화면과
     // 무관하므로 동기화 실패로 적지 않습니다 — 다음 폴링에서 다시 씁니다.
-    if (!this.#sub.error) {
-      try {
-        await writeJson(this.#sub.id, this.#cache, CALENDAR_CACHE_FILE);
-      } catch {
-        /* 다음 번에 다시 씁니다 */
-      }
+    try {
+      await writeJson(this.#sub.id, this.#cache, CALENDAR_CACHE_FILE);
+    } catch {
+      /* 다음 번에 다시 씁니다 */
     }
 
     this.#listeners.forEach((fn) => fn());

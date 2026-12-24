@@ -1,4 +1,4 @@
-import { readJson, writeJson } from './persist';
+import { readJson, readJsonStrict, writeJson } from './persist';
 
 /**
  * 구독한 캘린더 목록.
@@ -37,6 +37,11 @@ export const AHEAD_DAYS = 120;
 
 export async function loadSubscriptions(): Promise<Subscription[]> {
   return (await readJson<Subscription[]>(KEY)) ?? [];
+}
+
+/** 못 읽은 것을 '구독 없음'으로 받지 않습니다. 멀쩡한 주소를 지우게 됩니다 */
+export async function connectedIds(): Promise<string[]> {
+  return ((await readJsonStrict<Subscription[]>(KEY)) ?? []).map((c) => c.id);
 }
 
 export async function saveSubscriptions(next: Subscription[]): Promise<void> {
