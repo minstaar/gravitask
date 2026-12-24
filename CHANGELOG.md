@@ -1,6 +1,6 @@
 # 변경 내역
 
-## v1.1.1
+## [v1.1.1](https://github.com/minstaar/gravitydue/releases/tag/v1.1.1)
 
 - 다른 창을 쓰는 동안 위젯이 켜지면, 위젯을 한 번 누르기 전까지 `Win` + `D`를 눌렀을 때 바탕화면에 가려지던 문제를 수정했습니다.
 - GitHub 설치 파일로 설치했을 때, 일부 Windows 환경에서 자동 실행이 켜지지 않던 문제를 수정했습니다.
