@@ -32,8 +32,11 @@
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
 
+  <!--
+    internetClient는 적지 않습니다. AppContainer 앱에만 필요하고, 이 앱은
+    완전 신뢰로 실행됩니다. 캘린더 동기화는 이 선언 없이 됩니다.
+  -->
   <Capabilities>
-    <Capability Name="internetClient" />
     <rescap:Capability Name="runFullTrust" />
   </Capabilities>
 
