@@ -1,3 +1,5 @@
+#[cfg(windows)]
+mod autostart;
 mod backup;
 mod desktop;
 mod ics;
@@ -335,6 +337,13 @@ fn autostart_enabled(app: AppHandle) -> bool {
 fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
     if packaged::is_packaged() {
         return packaged::set_autostart(enabled);
+    }
+    // 못 만들어도 멈추지 않습니다. 이어지는 enable이 실패한 이유를 돌려줍니다.
+    #[cfg(windows)]
+    if enabled {
+        if let Err(err) = autostart::ensure_run_key() {
+            log::warn!("Run 키를 만들지 못했습니다: {err}");
+        }
     }
     let launcher = app.autolaunch();
     let result = if enabled { launcher.enable() } else { launcher.disable() };

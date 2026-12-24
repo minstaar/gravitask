@@ -48,6 +48,8 @@ reqwest = "0.13.3"
 keyring = { version = "3.6.3", features = ["windows-native"] }
 tauri-plugin-single-instance = "2.4.3"
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Storage_Packaging_Appx", "Win32_UI_WindowsAndMessaging"] }
+# 자동 실행의 Run 키를 만듭니다(autostart.rs). reqwest가 이미 같은 버전을 끌어옵니다.
+windows-registry = "0.6"
 # Microsoft Store 버전의 자동 시작과 알림(packaged.rs). tauri가 이미 같은 버전을
 # 끌어오므로 새로 받는 것은 없고 기능만 더 켭니다.
 windows = { version = "0.61", features = ["ApplicationModel", "Data_Xml_Dom", "Foundation", "UI_Notifications"] }
