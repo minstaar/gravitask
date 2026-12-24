@@ -1,6 +1,6 @@
 # WinGet 등록과 버전 제출
 
-GravityDue는 아직 WinGet에 등록하지 않았습니다. 이 폴더의 [1.1.0 매니페스트](manifests/m/minstaar/GravityDue/1.1.0)가 최초 등록에 제출할 초안입니다. 이전 이름으로 낸 [신청 #493665](https://github.com/microsoft/winget-pkgs/pull/493665)는 병합되기 전에 닫았습니다. Windows 설치 파일은 [GitHub Releases](https://github.com/minstaar/gravitydue/releases/latest)에서 받을 수 있습니다.
+GravityDue는 아직 WinGet에 등록되지 않았습니다. 이 폴더의 [1.1.0 매니페스트](manifests/m/minstaar/GravityDue/1.1.0)로 최초 등록을 [신청했고](https://github.com/microsoft/winget-pkgs/pull/514596), 자동 검사를 통과해 관리자 검토를 기다리고 있습니다(2026년 12월 24일 기준). 이전 이름으로 낸 [신청 #493665](https://github.com/microsoft/winget-pkgs/pull/493665)는 병합되기 전에 닫았습니다. Windows 설치 파일은 [GitHub Releases](https://github.com/minstaar/gravitydue/releases/latest)에서 받을 수 있습니다.
 
 ## 최초 등록
 

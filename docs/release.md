@@ -4,10 +4,10 @@
 
 ## 릴리스 초안 만들기
 
-1. 버전을 올리기 전에 `npm test`와 `npm run check`를 실행합니다. 버전 변경 사항은 [CHANGELOG.md](../CHANGELOG.md)에 기록합니다.
+1. 버전을 올리기 전에 `npm test`와 `npm run check`를 실행합니다. 버전 변경 사항은 [CHANGELOG.md](../CHANGELOG.md)에 기록합니다. 릴리스를 게시하기 전에는 주소가 열리지 않으므로 제목에 링크를 걸지 않습니다.
 2. 릴리스할 변경을 커밋한 뒤 `npm version patch`로 버전 커밋과 태그를 만듭니다. Tauri는 `package.json`의 버전을 읽습니다.
 3. `git push --follow-tags`로 커밋과 태그를 올립니다. `v`로 시작하는 태그를 푸시하면 [릴리스 워크플로](../.github/workflows/release.yml)가 Windows x64 NSIS 설치 파일과 업데이트 자료를 빌드해 GitHub에 **릴리스 초안**을 만듭니다.
-4. 초안에서 버전과 설치 파일을 확인합니다. `GravityDue_<버전>_x64-setup.exe`, 설치 파일의 `.sig`, `latest.json`이 올라가면 변경 사항을 릴리스 본문에 적고 게시합니다.
+4. 초안에서 버전과 설치 파일을 확인합니다. `GravityDue_<버전>_x64-setup.exe`, 설치 파일의 `.sig`, `latest.json`이 올라가면 변경 사항을 릴리스 본문에 적고 게시합니다. 게시한 뒤 CHANGELOG의 버전 제목에 릴리스 링크를 겁니다.
 
 [검사 워크플로](../.github/workflows/check.yml)는 `main` 푸시와 PR에서 프런트엔드 테스트와 Windows·macOS Rust 컴파일을 검사합니다. 공개 설치 파일은 Windows에서 빌드합니다.
 
@@ -38,4 +38,4 @@ GitHub Actions에서 `TAURI_SIGNING_PRIVATE_KEY`와 `TAURI_SIGNING_PRIVATE_KEY_P
 
 ## Microsoft Store
 
-스토어용 MSIX를 만들고 시험하는 방법은 [스토어 문서](store.md)에 있습니다. 아직 제출하지 않았습니다.
+1.1.0부터 [Microsoft Store](https://apps.microsoft.com/detail/9P6PJJL1ZNDD)에서도 배포합니다. 스토어용 MSIX를 만들고 시험하는 방법은 [스토어 문서](store.md)에 있습니다.

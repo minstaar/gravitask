@@ -6,15 +6,13 @@
 
 남은 시간을 카드의 높이로 보여 주는 할 일 관리 앱입니다.
 
-<a href="https://github.com/minstaar/gravitydue/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Windows%EC%9A%A9_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-E4E6EB?style=for-the-badge"><img src="https://img.shields.io/badge/Windows%EC%9A%A9_%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-191C26?style=for-the-badge" alt="Windows용 다운로드"></picture></a>
+<a href="https://apps.microsoft.com/detail/9P6PJJL1ZNDD"><picture><source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/ko%20light.svg"><img src="https://get.microsoft.com/images/ko%20dark.svg" width="200" alt="Microsoft Store에서 다운로드"></picture></a>
+
+[Microsoft Store에서 설치](https://apps.microsoft.com/detail/9P6PJJL1ZNDD) · [GitHub에서 설치 파일 받기](https://github.com/minstaar/gravitydue/releases/latest)
 
 <a href="https://github.com/minstaar/gravitydue/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/v/release/minstaar/gravitydue?label=release&color=E4E6EB"><img src="https://img.shields.io/github/v/release/minstaar/gravitydue?label=release&color=191C26" alt="최신 릴리스"></picture></a>
 <a href="https://github.com/minstaar/gravitydue/actions/workflows/check.yml"><img src="https://github.com/minstaar/gravitydue/actions/workflows/check.yml/badge.svg?branch=main" alt="검사"></a>
 <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/license/minstaar/gravitydue?color=E4E6EB"><img src="https://img.shields.io/github/license/minstaar/gravitydue?color=191C26" alt="MIT 라이선스"></picture></a>
-
-<!-- Microsoft Store 승인 뒤 이 주석을 풀어 공식 배지를 보여 줍니다.
-<a href="https://apps.microsoft.com/detail/9P6PJJL1ZNDD"><img src="https://get.microsoft.com/images/ko%20dark.svg" width="180" alt="Microsoft Store에서 다운로드"></a>
--->
 
 ![업무, 학업, 생활 할 일이 마감 순서대로 놓인 GravityDue 위젯](docs/hero.png)
 
@@ -53,12 +51,31 @@ GravityDue는 두 가지를 바꿨습니다. 날짜를 읽고 계산하는 일�
 
 ### 설치
 
-Windows 10·11 64비트(x64)에서 사용할 수 있습니다.
+Windows 10·11 64비트(x64)에서 무료로 사용할 수 있습니다. [Microsoft Store](https://apps.microsoft.com/detail/9P6PJJL1ZNDD)에서 설치하는 방법을 권합니다.
 
-1. [최신 릴리스](https://github.com/minstaar/gravitydue/releases/latest)를 엽니다.
-2. `Assets`에서 이름이 `x64-setup.exe`로 끝나는 파일을 받아 실행합니다.
+Microsoft Store를 쓸 수 없다면 [최신 릴리스](https://github.com/minstaar/gravitydue/releases/latest)의 `Assets`에서 이름이 `x64-setup.exe`로 끝나는 파일을 받아 실행하세요.
 
-설치 파일에 Windows 코드 서명이 없어 SmartScreen 경고가 표시될 수 있습니다. 새 버전은 앱의 `설정`에서 확인하고 설치합니다.
+| | Microsoft Store (권장) | GitHub 설치 파일 |
+| --- | --- | --- |
+| 필요한 Windows | 10 버전 2004 이상, 11 | 10, 11 |
+| 설치할 때 | Microsoft가 서명한 패키지를 설치합니다. | 코드 서명이 없어 SmartScreen 경고가 표시될 수 있습니다. |
+| 새 버전 | Microsoft Store가 업데이트합니다. | 앱이 GitHub에서 확인하고, `설정`에서 설치합니다. |
+
+**둘 중 하나만 설치하세요.** 이미 GitHub 설치 파일로 쓰고 있다면 그대로 써도 됩니다.
+
+<details>
+<summary><b>GitHub 설치본에서 Microsoft Store 버전으로 옮기기</b></summary>
+
+할 일과 설정, 캘린더 연결은 그대로 이어지고, 자동 실행만 다시 켜면 됩니다.
+
+1. `설정 → 백업`에서 할 일을 파일로 내보내 둡니다. 문제가 생겼을 때 되돌리는 데 씁니다.
+2. 알림 영역의 GravityDue 아이콘에서 앱을 종료합니다. Microsoft Store 버전을 설치해 실행하고, 할 일이 그대로 보이는지 확인합니다.
+3. Microsoft Store 버전도 종료한 뒤 GitHub 설치본을 제거합니다. 앱 목록에 GravityDue가 두 개 보이면 게시자가 `minstaar`인 쪽입니다. Microsoft Store 버전의 게시자는 `minstar`입니다.
+4. Microsoft Store 버전을 다시 실행하고, 자동 실행을 쓰고 있었다면 `설정`에서 켭니다.
+
+**주의:** 3번에서 **애플리케이션 데이터 삭제하기**를 선택하지 마세요. 두 버전이 같은 파일을 쓰므로 Microsoft Store 버전의 할 일과 설정, 캘린더 연결까지 지워집니다. 이미 지웠다면 1번에서 내보낸 파일을 `설정 → 백업`에서 가져오세요. 캘린더는 주소를 다시 등록해야 합니다.
+
+</details>
 
 버전별로 바뀐 점은 [변경 내역](CHANGELOG.md)에 있습니다.
 
@@ -82,6 +99,7 @@ Windows 10·11 64비트(x64)에서 사용할 수 있습니다.
 
 - 반복 일정은 다음 회차만 카드로 표시됩니다. 이번 회차만 넘기려면 카드 메뉴에서 `이번만 건너뛰기`를 선택하세요.
 - Google 캘린더나 iCloud 캘린더의 iCal(ICS) 주소는 `설정 → 캘린더 연동`에 추가하세요. 일정의 제목이나 시각은 원본 캘린더에서 수정합니다. 위젯에서 누른 완료는 GravityDue 안에만 기록됩니다.
+- 캘린더 주소를 등록하면 일정을 가져오기 위해 앱이 그 주소의 서버에 주기적으로 연결합니다. 할 일이나 완료 기록은 보내지 않습니다. 자세한 내용은 [개인정보처리방침](PRIVACY.md)에 있습니다.
 
 </details>
 
