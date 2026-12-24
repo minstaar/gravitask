@@ -7,7 +7,7 @@
  *  2. 그래도 아무것도 잃지 않는다 — 예산 밖으로 밀려난 카드는 접히는 게
  *     아니라 구역 안에서 끌어 볼 수 있어야 합니다(content > height).
  */
-import { computeAxis, laneMetrics, lanesAt } from './layout.ts';
+import { computeAxis, laneMetrics, lanesAt, lanesOnPage } from './layout.ts';
 import { theme } from './theme.ts';
 import { MS_HOUR } from './urgency.ts';
 import type { Category, Task } from './types.ts';
@@ -231,6 +231,14 @@ check('끌면 주제 수가 건너뛰지 않고 하나씩 는다', seen.join(), 
 for (let n = 1; n <= most; n++)
   check(`주제 ${n}개 — 제자리에서는 그대로다`, lanesAt(laneMetrics(n).width, most), n);
 check('한도를 넘겨 끌어도 한도에서 멈춘다', lanesAt(5000, 3), 3);
+
+// ---- 쪽마다 놓이는 주제 수 ----
+
+check('주제 4개를 3개씩 — 첫 쪽은 다 찬다', lanesOnPage(4, 3, 0), 3);
+check('주제 4개를 3개씩 — 둘째 쪽은 하나다', lanesOnPage(4, 3, 1), 1);
+check('주제가 줄어 없어진 쪽은 마지막 쪽으로 본다', lanesOnPage(3, 3, 1), 3);
+check('딱 나누어떨어지면 마지막 쪽도 찬다', lanesOnPage(6, 3, 1), 3);
+check('주제가 없어도 한 칸이다', lanesOnPage(0, 3, 0), 1);
 
 console.log(`\n예산 ${BUDGET}px → 기둥 ${axis.height}px (지남 ${axis.overdueHeight} / 활주로 ${axis.runwayHeight} / 대기 ${axis.queueHeight})`);
 console.log(`${pass} passed, ${fail} failed`);

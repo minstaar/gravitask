@@ -207,6 +207,13 @@ export function laneMetrics(count: number, t: Theme = theme): LaneMetrics {
   return { laneW, width: L.gutter + n * laneW + gaps };
 }
 
+/** 그 쪽에 놓이는 주제 수. 마지막 쪽은 남은 만큼만 놓여 좁을 수 있습니다 */
+export function lanesOnPage(total: number, perPage: number, page: number): number {
+  const size = Math.max(1, Math.min(perPage, total || 1));
+  const last = Math.max(0, Math.ceil(total / size) - 1);
+  return Math.max(1, Math.min(size, total - Math.min(page, last) * size));
+}
+
 /** 끌어 온 자리에서 가장 가까운 주제 수. most를 넘지 않습니다 */
 export function lanesAt(target: number, most: number, t: Theme = theme): number {
   let best = 1;

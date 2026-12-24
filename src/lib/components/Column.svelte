@@ -32,6 +32,8 @@
     perPage = 4,
     settleDelay = 0,
     heldId = null,
+    pageWanted,
+    onTurn,
     onToggle,
     onMenu,
   }: {
@@ -49,6 +51,10 @@
     settleDelay?: number;
     /** 지금 고치는 중인 카드의 id. 그 카드만 표시가 붙고 완료가 막힙니다 */
     heldId?: string | null;
+    /** 보려는 쪽. 주제가 줄어 없어졌으면 마지막 쪽을 보여 줍니다 */
+    pageWanted: number;
+    /** 쪽마다 폭이 달라 창도 함께 움직여야 하므로, 넘기는 일은 창을 쥔 쪽이 합니다 */
+    onTurn: (page: number) => void;
     onToggle: (t: Task) => void;
     onMenu: (t: Task, x: number, y: number) => void;
   } = $props();
@@ -72,7 +78,6 @@
     return out.length > 0 ? out : [[]];
   });
 
-  let pageWanted = $state(0);
   const page = $derived(Math.min(pageWanted, pages.length - 1));
   const visible = $derived(pages[page] ?? []);
 
@@ -412,7 +417,7 @@
           class:urgent={urgentPages[i] && i !== page}
           aria-current={i === page ? 'page' : undefined}
           title={group.map((c) => c.name).join(', ')}
-          onclick={() => (pageWanted = i)}
+          onclick={() => onTurn(i)}
         >
           {i + 1}
         </button>
@@ -540,7 +545,10 @@
     padding: 12px var(--widget-pad-x) 12px;
     background: var(--surface);
     border: 1px solid var(--surface-border);
-    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.36);
+    /* 창 여백(App의 PAD 12px) 안에서 끝나야 합니다. 더 번지면 창 끝에서 네모나게
+       잘려, 밝은 배경화면에서 위젯 둘레의 테두리로 보입니다. 여백은 배율과 상관없이
+       그대로라 그림자도 배율로 나눕니다. */
+    box-shadow: 0 calc(2px / var(--z, 1)) calc(10px / var(--z, 1)) rgba(0, 0, 0, 0.36);
     color: var(--text);
     flex: none;
     width: max-content;

@@ -1,5 +1,5 @@
 ﻿<script lang="ts">
-  import { flushSync, untrack } from 'svelte';
+  import { flushSync, tick, untrack } from 'svelte';
   import SettingsPanel from './lib/components/SettingsPanel.svelte';
   import Column, { WIDTH_MS } from './lib/components/Column.svelte';
   import QuickAdd from './lib/components/QuickAdd.svelte';
@@ -38,7 +38,7 @@
   } from './lib/store.svelte';
   import { isMac, MOD_LABEL } from './lib/platform';
   import { MS_HOUR } from './lib/urgency';
-  import { laneMetrics, lanesAt } from './lib/layout';
+  import { laneMetrics, lanesAt, lanesOnPage } from './lib/layout';
   import type { Backup } from './lib/backup';
   import { exportBackup, importBackup, readBackupFile } from './lib/transfer';
   import { DEFAULTS, loadSettings, saveSettings, type Settings } from './lib/settings';
@@ -500,10 +500,16 @@
   /** 주제 n개를 펼친 창의 폭 */
   function windowWidth(n: number): number {
     // 기둥을 감싼 카드의 안쪽 여백. 빼먹으면 그만큼 화면 밖으로 나갑니다.
-    const col = panel?.querySelector('.column');
-    const frame =
-      panel && col ? panel.getBoundingClientRect().width - col.getBoundingClientRect().width : 0;
-    return laneMetrics(n).width * (view.zoom || 1) + frame + PAD * 2;
+    // 패널과 기둥의 폭을 재서 빼지 않습니다. 폭이 미끄러지는 동안에는 둘이 따로
+    // 변해서, 켠 직후에 재면 레인 하나만큼 크게 나옵니다.
+    const card = panel?.querySelector('.widget');
+    const css = card ? getComputedStyle(card) : null;
+    const frame = css
+      ? [css.paddingLeft, css.paddingRight, css.borderLeftWidth, css.borderRightWidth]
+          .map((v) => parseFloat(v) || 0)
+          .reduce((a, b) => a + b, 0)
+      : 0;
+    return Math.ceil((laneMetrics(n).width + frame) * (view.zoom || 1)) + PAD * 2;
   }
 
   /**
@@ -522,11 +528,13 @@
     while (most > 1 && windowWidth(most) > screenWidth) most--;
     screenLanes = most;
 
-    const width = windowWidth(Math.min(shownLanes, most));
+    // 한 화면의 주제 수가 아니라 지금 쪽에 놓인 주제 수입니다. 마지막 쪽은 더 좁습니다.
+    const width = windowWidth(Math.min(pageLanes, most));
     untrack(() => {
       const grew = width - spread;
       spread = width;
-      // 끄는 동안에는 손잡이가 화면 끝에서 멈춥니다. 여기는 배율이나 주제가 늘 때입니다.
+      // 끄는 동안에는 손잡이가 화면 끝에서 멈춥니다. 여기는 배율이나 주제가 늘 때와,
+      // 왼쪽으로 펼칠 수 없어 그냥 넘긴 쪽이 더 넓을 때입니다.
       if (revealed && !widening && !leftOpen) void pullOnScreen(grew);
     });
   });
@@ -796,9 +804,7 @@
     if (n === shownLanes) return;
     if (n > shownLanes && windowWidth(n) > roomLeft()) {
       // 첫 번째 누름에서 손이 흔들렸으면 창이 왼쪽으로 열려 있습니다. 닫힌 뒤에 펼칩니다.
-      await edgeWork;
-      while (leftOpen) await settled();
-      await edgeWork;
+      await leftClosed();
       setPerPage(n);
       return;
     }
@@ -808,6 +814,111 @@
     } finally {
       closeLeft();
     }
+  }
+
+  /** 넓은 쪽을 펼치느라 옮긴 창. 옮긴 뒤의 자리와 아직 되돌리지 않은 거리(물리 픽셀)입니다 */
+  let lent: { x: number; y: number; dx: number; dy: number } | null = null;
+  let turning: Promise<void> = Promise.resolve();
+
+  /**
+   * 쪽을 넘깁니다.
+   *
+   * 마지막 쪽은 주제가 모자라 좁습니다. 좁은 채로 화면 오른쪽 끝에 붙여 두고 넓은
+   * 쪽으로 돌아오면 넓어진 만큼 화면 밖으로 나갑니다. 오른쪽에 자리가 없으면
+   * 왼쪽으로 펼치고, 그렇게 펼친 것은 좁은 쪽으로 갈 때 왼쪽에서 접어 놓아둔
+   * 자리로 되돌립니다. 그러지 않으면 쪽을 오갈 때마다 위젯이 왼쪽으로 밀립니다.
+   * 쪽마다 카드 수가 달라 아래로 넘칠 때도 같습니다.
+   *
+   * 그 사이 사용자가 옮겼다면 옮긴 자리가 사용자의 자리이므로 되돌리지 않습니다.
+   */
+  function turnPage(next: number): Promise<void> {
+    if (!inTauri) {
+      pageWanted = next;
+      return Promise.resolve();
+    }
+    return (turning = turning
+      .then(async () => {
+        if (next === pageWanted) return;
+        // 가장자리를 막 놓았으면 창이 아직 넓혀져 있습니다. 닫힌 뒤에 잽니다.
+        await leftClosed();
+
+        const from = await windowAt();
+        const back = lent && lent.x === from.x && lent.y === from.y ? lent : { dx: 0, dy: 0 };
+        lent = null;
+        const width = windowWidth(lanesOnPage(sorted.length, shownLanes, next));
+        const grew = width - windowWidth(pageLanes);
+        // 폭은 올림해서 잡으므로 1px쯤 어긋날 수 있습니다
+        const fromLeft =
+          canDragLeft &&
+          (grew > 0
+            ? width > roomRight() && width <= roomLeft()
+            : grew < 0 && physical(-grew) <= back.dx + 2);
+
+        if (fromLeft) {
+          try {
+            await openLeft();
+            await showPage(next, back.dy);
+          } finally {
+            closeLeft();
+          }
+          await leftClosed();
+        } else {
+          await showPage(next, back.dy);
+          // 다 좁아진 뒤에 되돌립니다. 먼저 옮기면 좁아지는 동안 화면 밖으로 나갑니다.
+          await new Promise((r) => setTimeout(r, (reducedMotion ? 0 : WIDTH_MS) + 120));
+          const dx = Math.min(back.dx, physical(Math.max(0, -grew)));
+          if (dx > 0) await moveWindow(dx, 0);
+        }
+
+        const at = await windowAt();
+        const [dx, dy] = [back.dx + from.x - at.x, back.dy + from.y - at.y];
+        if (dx > 0 || dy > 0) lent = { x: at.x, y: at.y, dx, dy };
+      })
+      .catch((err) => console.error('쪽을 넘기지 못했습니다', err)));
+  }
+
+  /** 쪽을 바꾸고, 아래로 넘치는 만큼 올립니다. 늘어난 높이까지만입니다 */
+  async function showPage(next: number, lentY: number) {
+    // 기둥 높이는 미끄러지지만 style에는 끝난 뒤의 값이 바로 적힙니다
+    const tall = () =>
+      parseFloat(panel?.querySelector<HTMLElement>('.column')?.style.height ?? '') || 0;
+    const before = tall();
+    pageWanted = next;
+    await tick();
+    const grew = (tall() - before) * (view.zoom || 1);
+    if (grew < 0) {
+      const dy = Math.min(lentY, physical(-grew));
+      if (dy > 0) await moveWindow(0, dy);
+      return;
+    }
+    const top = (window.screen as Screen & { availTop?: number }).availTop ?? 0;
+    const over = window.screenY + lastH + grew - (top + (window.screen?.availHeight ?? 0));
+    const up = Math.min(grew, over, window.screenY - top);
+    if (up > 0) await moveWindow(0, -physical(up));
+  }
+
+  async function leftClosed() {
+    await edgeWork;
+    while (leftOpen) await settled();
+    await edgeWork;
+  }
+
+  async function windowAt() {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    return getCurrentWindow().outerPosition();
+  }
+
+  /** 자리를 읽고 쓰는 사이에 다른 이동이 끼면 한쪽이 지워지므로 한 줄로 세웁니다 */
+  let moving: Promise<void> = Promise.resolve();
+
+  function moveWindow(dx: number, dy: number): Promise<void> {
+    const move = moving.then(async () => {
+      const { getCurrentWindow, PhysicalPosition } = await import('@tauri-apps/api/window');
+      const at = await windowAt();
+      await getCurrentWindow().setPosition(new PhysicalPosition(at.x + dx, at.y + dy));
+    });
+    moving = move.catch(() => {});
+    return move;
   }
 
   /** 설정 칸을 뺐으므로 키보드로도 같은 일을 할 수 있어야 합니다 */
@@ -1011,8 +1122,8 @@
    *
    * 창은 왼쪽 위를 붙들고 크기만 바꿉니다. 사용자가 놓아둔 자리는 사용자의
    * 것이고, 위젯이 스스로 옮겨 다니지 않습니다. 예외는
-   * 둘입니다. 왼쪽 가장자리를 손으로 끌 때(openLeft)와, 배율이나 주제가 늘어
-   * 화면 밖으로 나갈 때(pullOnScreen).
+   * 셋입니다. 왼쪽 가장자리를 손으로 끌 때(openLeft), 배율이나 주제가 늘어 화면
+   * 밖으로 나갈 때(pullOnScreen), 더 큰 쪽으로 넘겨 화면 밖으로 나갈 때(turnPage).
    *
    * 한때는 마감·반복 줄이 접히고 펴질 때 그만큼 창을 위아래로 옮겨 기둥을
    * 화면에 붙들어 두었습니다. 계산은 맞았지만 전제가 틀렸습니다 — 이 위젯을
@@ -1080,7 +1191,7 @@
   let lanesBefore: number | null = null;
 
   $effect(() => {
-    const next = shownLanes;
+    const next = pageLanes;
     // 레인 수 말고는 지켜보지 않습니다. 배율이나 패널이 바뀌었다고 다시 돌면
     // 걸어 둔 마무리 맞춤이 취소됩니다.
     return untrack(() => {
@@ -1115,9 +1226,7 @@
   async function pullOnScreen(grew: number) {
     const dx = Math.min(grew, spread - roomRight());
     if (!inTauri || dx <= 0) return;
-    const { getCurrentWindow, PhysicalPosition } = await import('@tauri-apps/api/window');
-    const at = await getCurrentWindow().outerPosition();
-    await getCurrentWindow().setPosition(new PhysicalPosition(at.x - physical(dx), at.y));
+    await moveWindow(-physical(dx), 0);
   }
 
   /** 폭이 656px에서 멈추던 때와 견줘 넓어진 만큼을 한 번만 들입니다 */
@@ -1321,6 +1430,10 @@
   const shownLanes = $derived(
     Math.max(1, Math.min(view.perPage, screenLanes, sorted.length || 1))
   );
+
+  /** 보려는 쪽과, 그 쪽에 놓인 레인 수. 위젯의 폭은 뒤의 것이 정합니다 */
+  let pageWanted = $state(0);
+  const pageLanes = $derived(lanesOnPage(sorted.length, shownLanes, pageWanted));
 </script>
 
 <main
@@ -1424,6 +1537,8 @@
       budget={columnBudget}
       zoom={view.zoom}
       perPage={shownLanes}
+      {pageWanted}
+      onTurn={(page) => void turnPage(page)}
       {settleDelay}
       heldId={editTarget?.id ?? null}
       onToggle={onComplete}
