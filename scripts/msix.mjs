@@ -91,17 +91,6 @@ if (test) {
     JSON.stringify({
       identifier: `${base.identifier}.msixtest`,
       app: {
-        // 다른 프로그램이 Ctrl+Alt+G를 쥐고 있어도 단축키를 시험할 수 있게 합니다.
-        security: {
-          capabilities: [
-            'default',
-            {
-              identifier: 'msix-test',
-              windows: ['main'],
-              permissions: ['global-shortcut:allow-register', 'global-shortcut:allow-unregister'],
-            },
-          ],
-        },
         windows: [
           {
             ...window,

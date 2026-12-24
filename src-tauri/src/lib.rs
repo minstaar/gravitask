@@ -5,6 +5,7 @@ mod desktop;
 mod ics;
 mod migrate;
 mod packaged;
+mod shortcut;
 mod storage;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,17 +18,13 @@ use tauri::{
     AppHandle, Emitter, Manager, WebviewWindow, WindowEvent,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as AutostartExt};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::ShortcutState;
 use tauri_plugin_updater::UpdaterExt;
 use tauri_plugin_window_state::{AppHandleExt as WindowStateExt, StateFlags};
 
 /// 시작 직후 한 번, 그 뒤로는 이 간격마다 새 버전을 확인합니다.
 /// 위젯은 며칠씩 켜져 있으므로 시작 시 한 번만으로는 부족합니다.
 const UPDATE_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
-
-/// 어디서든 할 일을 적을 수 있게 하는 전역 단축키.
-/// 위젯을 클릭하러 가야 한다면 "나중에 적어야지"로 새는 항목이 생깁니다.
-const QUICK_ADD: &str = "Ctrl+Alt+G";
 
 struct WidgetState {
     /// 트레이의 '항상 위에 표시'. 켜져 있으면 자리 유지를 하지 않습니다.
@@ -689,6 +686,8 @@ pub fn run() {
             notify_packaged,
             autostart_enabled,
             set_autostart,
+            shortcut::shortcut_status,
+            shortcut::set_shortcut,
             fetch_calendar,
             connect_calendar,
             save_calendar_url,
@@ -789,13 +788,9 @@ pub fn run() {
             spawn_desktop_parker(app.handle(), state);
             spawn_reveal_fallback(app.handle());
 
-            if let Ok(shortcut) = QUICK_ADD.parse::<Shortcut>() {
-                if let Err(err) = app.global_shortcut().register(shortcut) {
-                    // 다른 앱이 이미 쓰고 있으면 등록에 실패합니다. 그래도
-                    // 위젯 자체는 멀쩡히 동작해야 하므로 경고만 남깁니다.
-                    log::warn!("전역 단축키 {QUICK_ADD} 등록 실패: {err}");
-                }
-            }
+            // 다른 앱이 이미 쓰고 있으면 등록에 실패합니다. 그래도 위젯 자체는
+            // 멀쩡히 동작해야 하므로 설정 화면에서만 알립니다.
+            shortcut::start(app.handle());
 
             Ok(())
         })

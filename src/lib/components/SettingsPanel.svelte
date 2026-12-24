@@ -10,7 +10,10 @@
     isStoreApp,
     onUpdateProgress,
     setAutostart,
+    setShortcut,
+    shortcutStatus,
   } from '../system';
+  import { heldKeys, readCombo, SHORTCUT_RULE, type ShortcutStatus } from '../shortcut';
   import type { Backup, Merged } from '../backup';
   import type { Settings } from '../settings';
   import type { Subscription } from '../subscriptions';
@@ -292,6 +295,87 @@
       autostart = !next;
       autostartWhy = storeApp ? reasonOf(err) : `자동 실행을 설정하지 못했습니다: ${reasonOf(err)}`;
     }
+  }
+
+  /* ---------- 단축키 ---------- */
+
+  /** 브라우저 개발 중에는 null이고, 그때는 이 갈래를 그리지 않습니다 */
+  let shortcut = $state.raw<ShortcutStatus | null>(null);
+  let shortcutBusy = $state(false);
+  let shortcutWhy = $state('');
+  /** 새 조합을 기다리는 중. 누르고 있는 수식 키를 담습니다 */
+  let recording = $state<string[] | null>(null);
+  let recordNote = $state('');
+
+  const UNHEARD = '지금 쓰는 조합이거나 다른 프로그램이 쓰는 조합일 수 있습니다. 다른 조합을 눌러 주세요.';
+
+  $effect(() => {
+    void shortcutStatus().then(
+      (now) => (shortcut = now),
+      (err) => (shortcutWhy = reasonOf(err))
+    );
+  });
+
+  async function changeShortcut(enabled: boolean, keys: string) {
+    if (shortcutBusy) return;
+    shortcutBusy = true;
+    shortcutWhy = '';
+    recordNote = '';
+    try {
+      shortcut = await setShortcut(enabled, keys);
+    } catch (err) {
+      const kept = shortcut?.active ? ` 지금은 ${shortcut.keys}를 그대로 씁니다.` : '';
+      shortcutWhy = reasonOf(err) + kept;
+    } finally {
+      shortcutBusy = false;
+    }
+  }
+
+  function toggleRecording() {
+    recording = recording ? null : [];
+    recordNote = '';
+    shortcutWhy = '';
+  }
+
+  function onRecordKey(e: KeyboardEvent) {
+    if (!recording) return;
+    // Tab으로 빠져나가는 길은 막지 않습니다.
+    if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) return;
+    // 위젯의 Ctrl+Z나 배율 단축키가 함께 듣지 않게 합니다.
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.repeat) return;
+    if (e.key === 'Escape' && heldKeys(e).length === 0) {
+      recording = null;
+      recordNote = '';
+      return;
+    }
+    const read = readCombo(e);
+    recording = heldKeys(e);
+    recordNote = read.kind === 'bad' ? SHORTCUT_RULE : '';
+    if (read.kind === 'combo') {
+      recording = null;
+      void changeShortcut(true, read.keys);
+    }
+  }
+
+  /**
+   * 다른 프로그램이 쥔 조합은 여기까지 오지 않습니다. Windows가 그쪽에만 주고
+   * 우리에게는 수식 키만 옵니다. 아무 말이 없으면 고장으로 보입니다.
+   */
+  function onRecordRelease(e: KeyboardEvent) {
+    if (!recording) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const held = heldKeys(e);
+    if (held.length < recording.length && recording.length >= 2 && !recordNote) recordNote = UNHEARD;
+    recording = held;
+  }
+
+  function onRecordBlur() {
+    if (!recording) return;
+    recordNote = recording.length >= 2 ? `바꾸지 않았습니다. ${UNHEARD}` : '';
+    recording = null;
   }
 
   let newVersion = $state<string | null>(null);
@@ -707,6 +791,84 @@
         {/each}
       {/if}
 
+      {#if shortcut}
+        <h2 class="section">단축키</h2>
+
+        <div class="row">
+          <span class="label">단축키로 위젯 불러오기</span>
+          <button
+            class="toggle"
+            class:on={shortcut.enabled}
+            role="switch"
+            aria-label="단축키로 위젯 불러오기"
+            aria-checked={shortcut.enabled}
+            disabled={shortcutBusy}
+            onclick={() => shortcut && changeShortcut(!shortcut.enabled, shortcut.keys)}
+          >
+            <span class="knob"></span>
+          </button>
+        </div>
+
+        {#if shortcut.enabled}
+          <!--
+            조합을 그대로 버튼으로 둡니다. 누르면 그 자리에서 새 조합을 듣습니다.
+            듣는 동안 다른 곳을 누르면 그만둡니다.
+          -->
+          <div class="row sub">
+            <span class="label">단축키</span>
+            {#if shortcut.keys !== shortcut.defaultKeys && !recording}
+              <button
+                class="nudge action"
+                disabled={shortcutBusy}
+                onclick={() => shortcut && changeShortcut(true, shortcut.defaultKeys)}
+              >
+                기본값 복원
+              </button>
+            {/if}
+            <button
+              class="nudge keys"
+              class:recording
+              class:dead={!shortcut.active && !recording}
+              disabled={shortcutBusy}
+              aria-label={recording ? '새 단축키를 누르세요' : `단축키 ${shortcut.keys}, 눌러서 변경`}
+              onclick={toggleRecording}
+              onkeydown={onRecordKey}
+              onkeyup={onRecordRelease}
+              onblur={onRecordBlur}
+            >
+              {#if recording}
+                {recording.length > 0 ? `${recording.join('+')}+…` : '새 조합을 누르세요'}
+              {:else}
+                {shortcut.keys}
+              {/if}
+            </button>
+          </div>
+          {#if recordNote || recording}
+            <div class="guide indent" role="status">
+              <p>{recordNote || `${SHORTCUT_RULE} 그만두려면 Esc를 누르세요.`}</p>
+            </div>
+          {/if}
+          {#if shortcut.problem && !recording && !shortcutWhy}
+            <div class="row why" role="alert">
+              <span>{shortcut.problem}</span>
+              <button
+                class="nudge action"
+                disabled={shortcutBusy}
+                onclick={() => shortcut && changeShortcut(true, shortcut.keys)}>다시 시도</button
+              >
+            </div>
+          {/if}
+        {/if}
+        {#if shortcutWhy}<div class="row why" role="alert"><span>{shortcutWhy}</span></div>{/if}
+
+        <div class="guide">
+          <p>
+            단축키가 없어도 {isMac ? '메뉴 막대' : 'Windows 알림 영역'}의 GravityDue 아이콘에서
+            <em>위젯 표시</em>를 선택하면 위젯이 앞으로 나옵니다.
+          </p>
+        </div>
+      {/if}
+
       <h2 class="section">백업</h2>
 
       <div class="row">
@@ -1025,6 +1187,10 @@
     color: var(--text-muted);
   }
 
+  .guide.indent {
+    padding-left: 12px;
+  }
+
   .guide em,
   details em {
     font-style: normal;
@@ -1089,6 +1255,17 @@
 
   details .warn {
     padding-top: 4px;
+  }
+
+  /* 켜 두었지만 지금은 듣지 못하는 조합 */
+  .keys.dead {
+    color: var(--text-muted);
+    text-decoration: line-through;
+  }
+
+  .keys.recording {
+    background: rgba(90, 80, 190, 0.32);
+    border-color: rgba(190, 182, 255, 0.85);
   }
 
   /* 주제 고르기 — 앱의 다른 버튼과 같은 모양을 씁니다 */
@@ -1275,7 +1452,7 @@
     border-color: rgba(224, 86, 111, 0.5);
   }
 
-  .nudge:not(:disabled):hover,
+  .nudge:not(:disabled):not(.recording):hover,
   .add:hover {
     background: rgba(255, 255, 255, 0.16);
   }

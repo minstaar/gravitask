@@ -1132,7 +1132,7 @@
     return () => window.removeEventListener('keydown', on);
   });
 
-  // 전역 단축키(Ctrl+Alt+G)로 창이 떠오르면 입력칸에 커서를 둡니다.
+  // 전역 단축키로 창이 떠오르면 입력칸에 커서를 둡니다.
   // 창만 띄우고 커서가 없으면 결국 클릭하러 가야 해서 반쪽짜리입니다.
   $effect(() => {
     if (!inTauri) return;
@@ -1442,7 +1442,7 @@
    * 뒤의 둘을 빼면 안 됩니다 — 설정을 열어 둔 채 마우스를 치우거나, 카드를
    * 고치다 다른 창을 잠깐 보면, 방금 정한 마감과 반복이 눈앞에서 사라집니다.
    *
-   * 전역 단축키(Ctrl+Alt+G)는 따로 다룰 것이 없습니다. 그게 입력칸에 커서를
+   * 전역 단축키는 따로 다룰 것이 없습니다. 그게 입력칸에 커서를
    * 두므로 focused가 켜지고, 그러면 여기가 저절로 펼쳐집니다.
    */
   const wantsRows = $derived(interacting || editing || editTarget !== null);

@@ -22,7 +22,7 @@
 
 다른 앱을 쓸 때는 위젯을 일반 창 뒤에 두고, 바탕화면을 표시했을 때는 배경 위에 보이게 합니다. Windows에서 바탕화면 보기를 실행하면 창 순서가 달라집니다. 사용자가 위젯을 쓰고 있지 않을 때 `Progman` 창 기준으로 위치를 확인하고, 필요하면 `SetWindowPos`로 포커스 이동 없이 순서를 조정합니다. 바탕화면 창의 자식으로 붙이는 방식은 시험 중 WebView2 입력이 제대로 동작하지 않아, 현재는 창의 순서만 조정합니다.
 
-`Ctrl` + `Alt` + `G`는 창을 앞으로 가져오고 새 할 일을 입력할 수 있도록 커서를 둡니다. 앱을 다시 실행하면 `tauri-plugin-single-instance`가 기존 프로세스에 알려 같은 창을 표시합니다. 두 창이 같은 저장 파일에 동시에 쓰는 상황도 막을 수 있습니다. [Windows 창 처리](src-tauri/src/desktop/windows.rs) · [단축키와 앱 초기화](src-tauri/src/lib.rs)
+전역 단축키(기본값 `Ctrl` + `Alt` + `G`)는 창을 앞으로 가져오고 새 할 일을 입력할 수 있도록 커서를 둡니다. Windows에서는 한 조합을 한 프로그램만 가질 수 있어, 사용자가 켜 두었는지와 실제로 등록됐는지를 따로 기억합니다. 조합을 바꿀 때는 새것을 먼저 얻은 뒤 쓰던 것을 놓습니다. 앱을 다시 실행하면 `tauri-plugin-single-instance`가 기존 프로세스에 알려 같은 창을 표시합니다. 두 창이 같은 저장 파일에 동시에 쓰는 상황도 막을 수 있습니다. [Windows 창 처리](src-tauri/src/desktop/windows.rs) · [단축키](src-tauri/src/shortcut.rs) · [앱 초기화](src-tauri/src/lib.rs)
 
 macOS용 코드도 저장소에 있습니다. CI는 컴파일을 검사하며, 현재 공개 설치 파일은 Windows용입니다. [macOS 창 처리](src-tauri/src/desktop/macos.rs) · [검사 워크플로](.github/workflows/check.yml)
 

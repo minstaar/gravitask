@@ -1,5 +1,5 @@
 /**
- * 앱 자체에 관한 것들 — 자동 시작과 업데이트.
+ * 앱 자체에 관한 것들 — 자동 시작, 단축키, 업데이트.
  *
  * 실제 일은 전부 Rust가 합니다. 확인·설치가 프런트와 트레이 두 벌이 되면,
  * 어느 쪽이 무엇을 봤는지 어긋나는 순간 원인을 찾을 수 없게 됩니다. 그래서
@@ -7,6 +7,7 @@
  */
 
 import { isMac } from './platform';
+import type { ShortcutStatus } from './shortcut';
 
 const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -49,6 +50,16 @@ export async function isAutostartOn(): Promise<boolean> {
 
 export async function setAutostart(enabled: boolean): Promise<void> {
   await call('set_autostart', { enabled });
+}
+
+/** 브라우저 개발 중에는 전역 단축키가 없으므로 null입니다 */
+export async function shortcutStatus(): Promise<ShortcutStatus | null> {
+  return call<ShortcutStatus>('shortcut_status');
+}
+
+/** 못 바꾸면 던집니다. 그때도 쓰던 조합은 그대로 남아 있습니다 */
+export async function setShortcut(enabled: boolean, keys: string): Promise<ShortcutStatus | null> {
+  return call<ShortcutStatus>('set_shortcut', { enabled, keys });
 }
 
 /** 새 버전이 있으면 버전 문자열, 없으면 null */
