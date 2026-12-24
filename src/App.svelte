@@ -897,6 +897,49 @@
     if (up > 0) await moveWindow(0, -physical(up));
   }
 
+  /** 설정을 여느라 올린 창. 올린 뒤의 자리와 올린 거리(물리 픽셀)입니다 */
+  let raised: { x: number; y: number; dy: number } | null = null;
+
+  /**
+   * 설정은 위젯 아래로 펼쳐집니다. 위젯을 화면 아래쪽에 두면 설정이 화면 밖에
+   * 놓여 누를 수 없으므로, 여는 동안만 창을 올리고 닫으면 놓아둔 자리로 내립니다.
+   * 설정 안에서 배율을 바꿔 더 길어질 때도 다시 잽니다.
+   */
+  $effect(() => {
+    const open = editing;
+    void view.zoom;
+    if (!inTauri) return;
+    turning = turning
+      .then(() => (open ? raiseForSettings() : lowerAfterSettings()))
+      .catch((err) => console.error('설정에 맞춰 창을 옮기지 못했습니다', err));
+  });
+
+  async function raiseForSettings() {
+    await tick();
+    if (!editing || !panel) return;
+    const top = (window.screen as Screen & { availTop?: number }).availTop ?? 0;
+    const height = Math.ceil(panel.getBoundingClientRect().height + pendingReveal()) + PAD * 2;
+    const over = window.screenY + height - (top + (window.screen?.availHeight ?? 0));
+    const up = Math.min(over, window.screenY - top);
+    if (up <= 0) return;
+
+    const from = await windowAt();
+    const before = raised && raised.x === from.x && raised.y === from.y ? raised.dy : 0;
+    await moveWindow(0, -physical(up));
+    const at = await windowAt();
+    raised = { x: at.x, y: at.y, dy: before + from.y - at.y };
+  }
+
+  async function lowerAfterSettings() {
+    const was = raised;
+    raised = null;
+    if (!was) return;
+    await tick();
+    const at = await windowAt();
+    // 그 사이 사용자가 옮겼다면 옮긴 자리가 사용자의 자리입니다
+    if (at.x === was.x && at.y === was.y) await moveWindow(0, was.dy);
+  }
+
   async function leftClosed() {
     await edgeWork;
     while (leftOpen) await settled();
@@ -1235,6 +1278,13 @@
     await pullOnScreen((laneMetrics(shownLanes).width - 656) * (view.zoom || 1));
   }
 
+  /** 미끄러지는 중이라 아직 자라지 않은 마감·반복 줄의 높이 */
+  function pendingReveal(): number {
+    return panel && performance.now() < revealUntil
+      ? Math.max(0, revealFull - revealSpace(panel))
+      : 0;
+  }
+
   async function fitWindow() {
     if (!inTauri || !panel) return;
     const { getCurrentWindow, LogicalSize } = await import('@tauri-apps/api/window');
@@ -1256,10 +1306,9 @@
      * 늘어난 만큼은 아래쪽 빈 공간이 됩니다.
      */
     const revealNow = revealSpace(panel);
-    const sliding = performance.now() < revealUntil;
-    if (!sliding && revealNow > 0) revealFull = revealNow;
+    if (performance.now() >= revealUntil && revealNow > 0) revealFull = revealNow;
 
-    const pending = sliding ? Math.max(0, revealFull - revealNow) : 0;
+    const pending = pendingReveal();
     const held = performance.now() < widthUntil ? widthHold : 0;
     const width = openWidth || Math.ceil(Math.max(rect.width, held)) + PAD * 2;
     const height = Math.ceil(rect.height + pending) + PAD * 2;
