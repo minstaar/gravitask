@@ -21,6 +21,20 @@
 ; 이전 Gravitask가 설치된 폴더. 없으면 빈 값
 Var OldDir
 
+; 설치 창이 뜰 때 자동 실행이 켜져 있었으면 그 값
+Var KeptAutostart
+
+; 설치 파일을 직접 열어 업데이트하면 "제거한 뒤 설치"가 기본으로 골라져 있습니다.
+; 그때 도는 이전 버전의 제거 프로그램이 자동 실행 값을 지웁니다. 사용자는 업데이트를
+; 했을 뿐인데 다음 로그인부터 위젯이 뜨지 않습니다. 그래서 제거하기 전에 값을 봐
+; 두고, 설치가 끝난 뒤 없어졌으면 되돌립니다. 앱 안에서 하는 업데이트와 /S 설치는
+; 제거 프로그램을 돌리지 않으므로 해당하지 않습니다.
+!define MUI_CUSTOMFUNCTION_GUIINIT KeepAutostart
+Function KeepAutostart
+  ; 이 파일은 PRODUCTNAME이 정해지기 전에 읽혀서 이름을 직접 적습니다.
+  ReadRegStr $KeptAutostart HKCU "${RUN_KEY}" "GravityDue"
+FunctionEnd
+
 !macro NSIS_HOOK_PREINSTALL
   ReadRegStr $OldDir SHCTX "${OLD_MANUKEY}\${OLD_NAME}" ""
   ${If} $OldDir != ""
@@ -51,6 +65,15 @@ Var OldDir
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  ; 제거하면서 앱 데이터까지 지웠으면 새로 시작하겠다는 뜻이라 되돌리지 않습니다.
+  ${If} $KeptAutostart != ""
+  ${AndIf} ${FileExists} "$APPDATA\${BUNDLEID}\*.*"
+    ReadRegStr $0 HKCU "${RUN_KEY}" "${PRODUCTNAME}"
+    ${If} $0 == ""
+      WriteRegStr HKCU "${RUN_KEY}" "${PRODUCTNAME}" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
+    ${EndIf}
+  ${EndIf}
+
   ${If} $OldDir != ""
     !insertmacro MoveShortcut "$SMPROGRAMS"
     !insertmacro MoveShortcut "$DESKTOP"
